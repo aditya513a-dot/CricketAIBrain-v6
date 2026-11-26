@@ -100,7 +100,7 @@ class StrategyConfig {
                 shotBias.getOrPut(shot) { 1.0 }
             }
         } catch (e: Exception) {
-            LogBuffer.w(TAG, "Candidate parse/clamp failed", e)
+            LogBuffer.e(TAG, "Candidate parse/clamp failed", e)
             return false
         }
 

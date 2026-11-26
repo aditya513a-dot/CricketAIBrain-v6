@@ -174,7 +174,7 @@ currentSessionIdInternal = null
     private fun closeCurrentFile() {
         val writer = currentWriter
         currentWriter = null
-        currentSessionId = null
+        currentSessionIdInternal = null
         currentFile = null
         writer?.close()
     }

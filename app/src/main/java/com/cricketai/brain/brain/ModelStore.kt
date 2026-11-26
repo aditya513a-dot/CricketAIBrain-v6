@@ -225,8 +225,8 @@ class ModelStore(private val context: Context) {
                     overs = prefs.getInt(Prefs.KEY_OVERS, 0),
                     runs = prefs.getInt(Prefs.KEY_RUNS, 0),
                     wickets = prefs.getInt(Prefs.KEY_WICKETS, 0),
-                    learningRate = ReflexBrain.LEARNING_RATE,
-                    epsilon = ReflexBrain.EPSILON,
+                    learningRate = ReflexBrain.LEARNING_RATE.toFloat(),
+                    epsilon = ReflexBrain.EPSILON.toFloat(),
                     updatedAt = timestamp
                 )
                 val metadataFile = File(snapshotDir, "metadata.json")
@@ -284,7 +284,7 @@ class ModelStore(private val context: Context) {
                     dir.deleteRecursively()
                     LogBuffer.i(TAG, "Rotated out old safety snapshot: ${dir.name}")
                 } catch (e: Exception) {
-                    LogBuffer.w(TAG, "Failed to delete old safety snapshot ${dir.name}", e)
+                    LogBuffer.e(TAG, "Failed to delete old safety snapshot ${dir.name}", e)
                 }
             }
         }
