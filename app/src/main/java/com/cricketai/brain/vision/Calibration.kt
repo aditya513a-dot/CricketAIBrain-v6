@@ -13,7 +13,7 @@ data class CalibrationData(
     val scoreRegion: Rect,
     val wicketRegion: Rect
 ) {
-    companion5 object Default {
+    companion object Default {
         val DEFAULT = CalibrationData(
             screenWidth = 1080,
             screenHeight = 2400,
