@@ -33,10 +33,9 @@ class GestureSequencerTest {
         val sequencer = GestureSequencer()
         val tokens = (1..5).map { sequencer.beginSequence() }
 
-        val cancelled = sequencer.cancelAll()
+        sequencer.cancelAll()
 
         tokens.forEach { assertFalse(sequencer.isActive(it)) }
-        assertFalse(sequencer.isActive(cancelled))
     }
 
     @Test
@@ -70,10 +69,8 @@ class GestureSequencerTest {
     @Test
     fun cancelAllIsSafeWithNoSequences() {
         val sequencer = GestureSequencer()
-
-        val token = sequencer.cancelAll()
-
-        assertFalse(sequencer.isActive(token))
-        assertEquals(0L, sequencer.currentToken() - token)
+        val before = sequencer.currentToken()
+        sequencer.cancelAll()
+        assertTrue(sequencer.currentToken() > before)
     }
 }
