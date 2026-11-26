@@ -18,8 +18,48 @@ import org.json.JSONArray
  */
 class TrainingLog(private val context: Context) {
 
+    constructor(baseDir: File) : this(TestContext(baseDir))
+
     private val prefs = Prefs(context)
     private val TAG = "TrainingLog"
+
+    /** Test-only Context implementation that provides filesDir without Android framework. */
+    private class TestContext(private val baseDir: File) : android.content.Context() {
+        override fun getFilesDir(): File = baseDir
+        override fun getApplicationContext(): android.content.Context = this
+        override fun getSystemService(name: String): Any? = null
+        override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+            return object : android.content.SharedPreferences {
+                override fun edit(): android.content.SharedPreferences.Editor {
+                    return object : android.content.SharedPreferences.Editor {
+                        override fun putInt(key: String, value: Int): android.content.SharedPreferences.Editor = this
+                        override fun putFloat(key: String, value: Float): android.content.SharedPreferences.Editor = this
+                        override fun putLong(key: String, value: Long): android.content.SharedPreferences.Editor = this
+                        override fun putString(key: String, value: String?): android.content.SharedPreferences.Editor = this
+                        override fun putBoolean(key: String, value: Boolean): android.content.SharedPreferences.Editor = this
+                        override fun remove(key: String): android.content.SharedPreferences.Editor = this
+                        override fun clear(): android.content.SharedPreferences.Editor = this
+                        override fun apply() = true
+                        override fun commit() = true
+                    }
+                }
+                override fun getInt(key: String, defValue: Int) = defValue
+                override fun getFloat(key: String, defValue: Float) = defValue
+                override fun getLong(key: String, defValue: Long) = defValue
+                override fun getString(key: String, defValue: String?) = defValue
+                override fun getBoolean(key: String, defValue: Boolean) = defValue
+                override fun contains(key: String) = false
+                override fun getAll() = emptyMap()
+                override fun registerOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {}
+                override fun unregisterOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {}
+            }
+        }
+        override fun getResources() = throw UnsupportedOperationException()
+        override fun getPackageName() = "com.cricketai.brain.test"
+        override fun getContentResolver() = throw UnsupportedOperationException()
+        override fun getAssets() = throw UnsupportedOperationException()
+        override fun getClassLoader() = TrainingLog::class.java.classLoader
+    }
 
     @Volatile
     private var currentWriter: BufferedWriter? = null

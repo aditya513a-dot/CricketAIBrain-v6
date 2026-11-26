@@ -15,12 +15,10 @@ import java.nio.file.Files
 class TrainingLogTest {
 
     private lateinit var tempDir: File
-    private lateinit var mockContext: MockContext
 
     @Before
     fun setUp() {
         tempDir = Files.createTempDirectory("traininglog-test").toFile()
-        mockContext = MockContext(tempDir)
     }
 
     @After
@@ -30,7 +28,7 @@ class TrainingLogTest {
 
     @Test
     fun testLogSampleAppendsValidJsonl() {
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
         val sessionId = log.startSession()
         assertNotNull(sessionId)
         assertTrue(sessionId.startsWith("rec_"))
@@ -40,7 +38,7 @@ class TrainingLogTest {
         log.endSession()
 
         // Verify file exists and has one line
-        val file = File(mockContext.filesDir, "training/training_log_$sessionId.jsonl")
+        val file = File(tempDir, "training/training_log_$sessionId.jsonl")
         assertTrue(file.isFile)
         val lines = file.readLines()
         assertEquals(1, lines.size)
@@ -58,7 +56,7 @@ class TrainingLogTest {
 
     @Test
     fun testReadBackSamplesMatchesWritten() {
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
         val sessionId = log.startSession()
 
         val samples = mutableListOf<TrainingLog.TrainingSample>()
@@ -90,7 +88,7 @@ class TrainingLogTest {
 
     @Test
     fun testSessionIdConsistency() {
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
         val sessionId = log.startSession()
 
         for (i in 0..2) {
@@ -98,7 +96,7 @@ class TrainingLogTest {
         }
         log.endSession()
 
-        val file = File(mockContext.filesDir, "training/training_log_$sessionId.jsonl")
+        val file = File(tempDir.filesDir, "training/training_log_$sessionId.jsonl")
         val lines = file.readLines()
         for (line in lines) {
             val json = org.json.JSONObject(line)
@@ -108,7 +106,7 @@ class TrainingLogTest {
 
     @Test
     fun testMultipleSessionsSeparateFiles() {
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
 
         val session1 = log.startSession()
         log.logSample(createSample(session1, shot = 2, x = 1, y = 1))
@@ -120,8 +118,8 @@ class TrainingLogTest {
 
         assertFalse(session1 == session2)
 
-        val file1 = File(mockContext.filesDir, "training/training_log_$session1.jsonl")
-        val file2 = File(mockContext.filesDir, "training/training_log_$session2.jsonl")
+        val file1 = File(tempDir.filesDir, "training/training_log_$session1.jsonl")
+        val file2 = File(tempDir.filesDir, "training/training_log_$session2.jsonl")
         assertTrue(file1.isFile)
         assertTrue(file2.isFile)
         assertEquals(1, file1.readLines().size)
@@ -130,7 +128,7 @@ class TrainingLogTest {
 
     @Test
     fun testNonFiniteValuesSanitized() {
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
         val sessionId = log.startSession()
 
         val state = FloatArray(16) { Float.NaN }
@@ -161,7 +159,7 @@ class TrainingLogTest {
 
     @Test
     fun testFileRotationOnNewSession() {
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
 
         val session1 = log.startSession()
         log.logSample(createSample(session1, shot = 2, x = 1, y = 1))
@@ -177,7 +175,7 @@ class TrainingLogTest {
 
         // All three files should exist
         for (s in listOf(session1, session2, session3)) {
-            val f = File(mockContext.filesDir, "training/training_log_$s.jsonl")
+            val f = File(tempDir.filesDir, "training/training_log_$s.jsonl")
             assertTrue("${f.name} should exist", f.isFile)
             assertEquals(1, f.readLines().size)
         }
@@ -185,7 +183,7 @@ class TrainingLogTest {
 
     @Test
     fun testGetAllSamplesAllSessions() {
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
 
         val session1 = log.startSession()
         log.logSample(createSample(session1, shot = 2, x = 1, y = 1))
@@ -206,7 +204,7 @@ class TrainingLogTest {
     fun testStartSessionReturnsEmptyStringOnFailure() {
         // Create a context where filesDir is not writable (simulate by using a file instead of dir)
         // Hard to simulate in pure JVM, but we can at least verify the method doesn't crash
-        val log = TrainingLog(mockContext)
+        val log = TrainingLog(tempDir)
         val sessionId = log.startSession()
         assertTrue(sessionId.startsWith("rec_"))
         log.endSession()
@@ -227,45 +225,5 @@ class TrainingLogTest {
             state = FloatArray(16) { (it + 1) * 0.1f },
             sessionId = sessionId
         )
-    }
-
-    // ──────────────────────────────────────────────────────────────────────
-    // Mock Context for JVM tests
-
-    class MockContext(private val baseDir: File) : android.content.Context() {
-        override fun getFilesDir(): File = baseDir
-        override fun getApplicationContext(): android.content.Context = this
-        override fun getSystemService(name: String): Any? = null
-        override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
-            return object : android.content.SharedPreferences {
-                override fun edit(): android.content.SharedPreferences.Editor {
-                    return object : android.content.SharedPreferences.Editor {
-                        override fun putInt(key: String, value: Int): android.content.SharedPreferences.Editor = this
-                        override fun putFloat(key: String, value: Float): android.content.SharedPreferences.Editor = this
-                        override fun putLong(key: String, value: Long): android.content.SharedPreferences.Editor = this
-                        override fun putString(key: String, value: String?): android.content.SharedPreferences.Editor = this
-                        override fun putBoolean(key: String, value: Boolean): android.content.SharedPreferences.Editor = this
-                        override fun remove(key: String): android.content.SharedPreferences.Editor = this
-                        override fun clear(): android.content.SharedPreferences.Editor = this
-                        override fun apply() = true
-                        override fun commit() = true
-                    }
-                }
-                override fun getInt(key: String, defValue: Int) = defValue
-                override fun getFloat(key: String, defValue: Float) = defValue
-                override fun getLong(key: String, defValue: Long) = defValue
-                override fun getString(key: String, defValue: String?) = defValue
-                override fun getBoolean(key: String, defValue: Boolean) = defValue
-                override fun contains(key: String) = false
-                override fun getAll() = emptyMap()
-                override fun registerOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {}
-                override fun unregisterOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {}
-            }
-        }
-        override fun getResources() = throw UnsupportedOperationException()
-        override fun getPackageName() = "com.cricketai.brain.test"
-        override fun getContentResolver() = throw UnsupportedOperationException()
-        override fun getAssets() = throw UnsupportedOperationException()
-        override fun getClassLoader() = TrainingLogTest::class.java.classLoader
     }
 }
