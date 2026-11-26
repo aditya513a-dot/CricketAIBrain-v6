@@ -246,7 +246,11 @@ class RecPadController(
         // Round corners (API 21+)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
             btn.outlineProvider = ViewOutlineProvider.BACKGROUND
-            btn.isClipToOutline = true
+            try {
+                btn.isClipToOutline = true
+            } catch (e: Exception) {
+                // Ignore if not available on this API level
+            }
         }
         btn.tag = shotCode
         return btn

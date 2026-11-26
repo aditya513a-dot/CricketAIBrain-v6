@@ -1,5 +1,7 @@
 package com.cricketai.brain.vision
 
+import android.graphics.Rect
+
 /**
  * Pure Kotlin data class representing a bounding box, fully testable in JVM unit tests
  * without depending on Android framework stubs (android.graphics.Rect).

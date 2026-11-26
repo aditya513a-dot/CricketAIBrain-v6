@@ -24,7 +24,7 @@ class TrainingLog(private val context: Context) {
     @Volatile
     private var currentWriter: BufferedWriter? = null
     @Volatile
-    private var currentSessionId: String? = null
+    private var currentSessionIdInternal: String? = null
     @Volatile
     private var currentFile: File? = null
 
@@ -57,12 +57,12 @@ class TrainingLog(private val context: Context) {
         val file = File(dir, "training_log_$sessionId.jsonl")
         try {
             currentWriter = BufferedWriter(FileWriter(file, false))
-            currentSessionId = sessionId
+            currentSessionIdInternal = sessionId
             currentFile = file
             LogBuffer.i(TAG, "Started training session $sessionId -> ${file.name}")
         } catch (e: Exception) {
             LogBuffer.e(TAG, "Failed to open training log file", e)
-            currentSessionId = null
+currentSessionIdInternal = null
         }
         return sessionId ?: ""
     }
@@ -73,7 +73,7 @@ class TrainingLog(private val context: Context) {
      */
     fun logSample(sample: TrainingSample) {
         val writer = currentWriter ?: return
-        val sessionId = currentSessionId ?: return
+        val sessionId = currentSessionIdInternal ?: return
         if (sample.sessionId != sessionId) {
             LogBuffer.w(TAG, "Sample sessionId mismatch, dropping")
             return
@@ -181,7 +181,7 @@ class TrainingLog(private val context: Context) {
 
     /** Returns the current session ID, or null if no session is active. */
     val currentSessionId: String?
-        get() = currentSessionId
+        get() = currentSessionIdInternal
 
     companion object {
         /** Key for prefs to remember last session (optional). */

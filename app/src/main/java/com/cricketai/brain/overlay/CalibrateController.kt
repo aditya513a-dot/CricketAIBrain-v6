@@ -13,6 +13,7 @@ import com.cricketai.brain.core.AppState
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.core.Prefs
 import com.cricketai.brain.vision.CalibrationData
+import com.cricketai.brain.vision.CalRect
 
 /**
  * CalibrateSession: pure Kotlin state machine for calibration steps (AIM -> SCORE_REGION -> WICKET_REGION).
