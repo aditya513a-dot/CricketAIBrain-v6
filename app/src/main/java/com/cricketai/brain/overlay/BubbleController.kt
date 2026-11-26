@@ -34,7 +34,7 @@ object BubbleController {
 
         val view = FrameLayout(appContext).apply {
             val drawable = GradientDrawable().apply {
-                shape = GradientDrawable.ELLIPSE
+                shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#E91E63")) // Pink CricketAI bubble
                 setStroke((2 * density).toInt(), Color.WHITE)
             }
