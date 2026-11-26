@@ -20,6 +20,7 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 
 ## Next
 - Step 5: DONE (OverlayManager, ControlWindow, VisualLayer, BubbleController, RadialMenuController + Coach Key EncryptedSharedPreferences dialog, HumanTouchAccessibilityService hookup).
+- Step 6: DONE (CI run 45875991176)
 - CI: PASS — run 45859796463 (assembleDebug + testDebugUnitTest).
 
 ## Rule from now on
