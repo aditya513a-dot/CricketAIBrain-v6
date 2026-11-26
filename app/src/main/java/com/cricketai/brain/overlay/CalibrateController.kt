@@ -261,7 +261,7 @@ object CalibrateController {
     }
 
     private fun saveCalibration(context: Context, data: CalibrationData) {
-        val prefs = Prefs(context)
+        val prefs = Prefs.fromContext(context)
         prefs.putInt("cal_aim_l", data.aimRegion.left)
         prefs.putInt("cal_aim_t", data.aimRegion.top)
         prefs.putInt("cal_aim_r", data.aimRegion.right)

@@ -58,15 +58,15 @@ class Prefs(private val prefs: SharedPreferences) {
         fun fromBaseDir(baseDir: java.io.File): Prefs {
             return Prefs(object : SharedPreferences {
                 private val map = java.util.concurrent.ConcurrentHashMap<String, Any>()
-                override fun edit(): Editor {
-                    return object : Editor {
-                        override fun putInt(key: String, value: Int): Editor { map[key] = value; return this }
-                        override fun putFloat(key: String, value: Float): Editor { map[key] = value; return this }
-                        override fun putLong(key: String, value: Long): Editor { map[key] = value; return this }
-                        override fun putString(key: String, value: String?): Editor { map[key] = value; return this }
-                        override fun putBoolean(key: String, value: Boolean): Editor { map[key] = value; return this }
-                        override fun remove(key: String): Editor { map.remove(key); return this }
-                        override fun clear(): Editor { map.clear(); return this }
+                override fun edit(): SharedPreferences.Editor {
+                    return object : SharedPreferences.Editor {
+                        override fun putInt(key: String, value: Int): SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putFloat(key: String, value: Float): SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putLong(key: String, value: Long): SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putString(key: String, value: String?): SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor { map[key] = value; return this }
+                        override fun remove(key: String): SharedPreferences.Editor { map.remove(key); return this }
+                        override fun clear(): SharedPreferences.Editor { map.clear(); return this }
                         override fun apply() = true
                         override fun commit() = true
                     }
@@ -78,8 +78,12 @@ class Prefs(private val prefs: SharedPreferences) {
                 override fun getBoolean(key: String, defValue: Boolean) = map[key] as? Boolean ?: defValue
                 override fun contains(key: String) = map.containsKey(key)
                 override fun getAll() = map.toMap()
-                override fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
-                override fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
+                override fun registerOnSharedPreferenceChangeListener(
+                    listener: SharedPreferences.OnSharedPreferenceChangeListener
+                ) {}
+                override fun unregisterOnSharedPreferenceChangeListener(
+                    listener: SharedPreferences.OnSharedPreferenceChangeListener
+                ) {}
             })
         }
 
