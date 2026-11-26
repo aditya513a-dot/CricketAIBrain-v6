@@ -84,7 +84,7 @@ object OverlayManager {
         detachCalibrationScreen()
         
         val spec = OverlayWindowSpec.calScreen(screenWidth, screenHeight, true)
-        val calControl = ControlWindow(context, WindowRole.CALIBRATION_SCREEN, spec.width, spec.height, view, focusable = true)
+        val calControl = ControlWindow(context, WindowRole.CALIBRATION_SCREEN, spec.width, spec.height, view, initialFocusable = true)
         calControl.attach()
         calScreenWindow = calControl
         LogBuffer.i(TAG, "Attached CAL calibration screen window (R1 sole full-screen touchable exception)")
