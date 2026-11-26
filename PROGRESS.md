@@ -16,7 +16,8 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 ./gradlew assembleDebug and ./gradlew testDebugUnitTest.
 
 ## Next
-- Step 3: IN-PROGRESS (Fixed GestureSequencerTest assertions for cancelAll token semantics).
+- Step 3: DONE (HumanTouchAccessibilityService.kt + GestureSequencer.kt + green tests).
+- CI: PASS — run 45810345008 (assembleDebug + testDebugUnitTest).
 
 ## Rule from now on
 Every step: keep ./gradlew testDebugUnitTest in build_apk.yml, commit + push,
