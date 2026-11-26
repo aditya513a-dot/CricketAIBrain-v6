@@ -19,7 +19,8 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 ./gradlew assembleDebug and ./gradlew testDebugUnitTest.
 
 ## Next
-- Step 5: plan + OK ka intezaar
+- Step 5: DONE (OverlayManager, ControlWindow, VisualLayer, BubbleController, RadialMenuController + Coach Key EncryptedSharedPreferences dialog, HumanTouchAccessibilityService hookup).
+- CI: PASS — run 45859796463 (assembleDebug + testDebugUnitTest).
 
 ## Rule from now on
 Every step: keep ./gradlew testDebugUnitTest in build_apk.yml, commit + push,
