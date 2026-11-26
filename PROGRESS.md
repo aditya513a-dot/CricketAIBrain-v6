@@ -26,3 +26,5 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 ## Rule from now on
 Every step: keep ./gradlew testDebugUnitTest in build_apk.yml, commit + push,
 and stop only after CI is green.
+
+- [x] Step 6: CalibrateController (SCORE_REGION + SKIP POINT) — DONE (CI run 45875991176)
