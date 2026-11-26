@@ -18,8 +18,17 @@ jobs:
         run: |
           SDKM="$(command -v sdkmanager || true)"
           if [ -z "$SDKM" ]; then
-            SDKM="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 2 -name sdkmanager -type f | head -n 1)"
+            SDKM="$(find /usr/local/lib/android/sdk/cmdline-tools "$HOME/Android/Sdk/cmdline-tools" \
+              -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -n 1)"
           fi
+          if [ -z "$SDKM" ]; then
+            echo "sdkmanager not found" >&2
+            exit 1
+          fi
+          echo "sdkmanager: $SDKM"
+          ANDROID_HOME="$(cd "$(dirname "$SDKM")/../../.." && pwd)"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
       - name: Setup Gradle
