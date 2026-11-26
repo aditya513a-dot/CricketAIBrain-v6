@@ -82,7 +82,7 @@ object RadialMenuController {
         addMenuButton("CAL (Calibration)") {
             dismiss()
             LogBuffer.i(TAG, "Menu action: CAL clicked")
-            // CAL mode handling
+            CalibrateController.start(appContext)
         }
 
         addMenuButton("REC (Record & Learn)") {
