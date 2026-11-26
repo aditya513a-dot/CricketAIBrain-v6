@@ -50,5 +50,10 @@ class Prefs(context: Context) {
 
     companion object {
         private const val FILE_NAME = "cricketai_prefs_v6"
+
+        // Game state keys (updated by GameState / RewardDetector)
+        const val KEY_OVERS = "game_overs"
+        const val KEY_RUNS = "game_runs"
+        const val KEY_WICKETS = "game_wickets"
     }
 }
