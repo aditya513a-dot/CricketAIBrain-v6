@@ -1,5 +1,6 @@
 package com.cricketai.brain.brain
 
+import android.graphics.Color
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -237,16 +238,18 @@ class TrainingLogTest {
         override fun getSystemService(name: String): Any? = null
         override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
             return object : android.content.SharedPreferences {
-                override fun edit() = object : android.content.SharedPreferences.Editor {
-                    override fun putInt(key: String, value: Int) = this
-                    override fun putFloat(key: String, value: Float) = this
-                    override fun putLong(key: String, value: Long) = this
-                    override fun putString(key: String, value: String?) = this
-                    override fun putBoolean(key: String, value: Boolean) = this
-                    override fun remove(key: String) = this
-                    override fun clear() = this
-                    override fun apply() = true
-                    override fun commit() = true
+                override fun edit(): android.content.SharedPreferences.Editor {
+                    return object : android.content.SharedPreferences.Editor {
+                        override fun putInt(key: String, value: Int): android.content.SharedPreferences.Editor = this
+                        override fun putFloat(key: String, value: Float): android.content.SharedPreferences.Editor = this
+                        override fun putLong(key: String, value: Long): android.content.SharedPreferences.Editor = this
+                        override fun putString(key: String, value: String?): android.content.SharedPreferences.Editor = this
+                        override fun putBoolean(key: String, value: Boolean): android.content.SharedPreferences.Editor = this
+                        override fun remove(key: String): android.content.SharedPreferences.Editor = this
+                        override fun clear(): android.content.SharedPreferences.Editor = this
+                        override fun apply() = true
+                        override fun commit() = true
+                    }
                 }
                 override fun getInt(key: String, defValue: Int) = defValue
                 override fun getFloat(key: String, defValue: Float) = defValue

@@ -274,16 +274,18 @@ class ModelStoreTest {
         override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
             return object : android.content.SharedPreferences {
                 private val map = java.util.concurrent.ConcurrentHashMap<String, Any>()
-                override fun edit() = object : android.content.SharedPreferences.Editor {
-                    override fun putInt(key: String, value: Int) = { map[key] = value; this }
-                    override fun putFloat(key: String, value: Float) = { map[key] = value; this }
-                    override fun putLong(key: String, value: Long) = { map[key] = value; this }
-                    override fun putString(key: String, value: String?) = { map[key] = value; this }
-                    override fun putBoolean(key: String, value: Boolean) = { map[key] = value; this }
-                    override fun remove(key: String) = { map.remove(key); this }
-                    override fun clear() = { map.clear(); this }
-                    override fun apply() = true
-                    override fun commit() = true
+                override fun edit(): android.content.SharedPreferences.Editor {
+                    return object : android.content.SharedPreferences.Editor {
+                        override fun putInt(key: String, value: Int): android.content.SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putFloat(key: String, value: Float): android.content.SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putLong(key: String, value: Long): android.content.SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putString(key: String, value: String?): android.content.SharedPreferences.Editor { map[key] = value; return this }
+                        override fun putBoolean(key: String, value: Boolean): android.content.SharedPreferences.Editor { map[key] = value; return this }
+                        override fun remove(key: String): android.content.SharedPreferences.Editor { map.remove(key); return this }
+                        override fun clear(): android.content.SharedPreferences.Editor { map.clear(); return this }
+                        override fun apply() = true
+                        override fun commit() = true
+                    }
                 }
                 override fun getInt(key: String, defValue: Int) = map[key] as? Int ?: defValue
                 override fun getFloat(key: String, defValue: Float) = map[key] as? Float ?: defValue
