@@ -2,7 +2,6 @@ package com.cricketai.brain.overlay
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Rect
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -33,9 +32,9 @@ class CalibrateSession(
     var currentStep: Step = Step.AIM_REGION
         private set
 
-    private var aimRect: Rect = CalibrationData.DEFAULT.aimRegion
-    private var scoreRect: Rect = CalibrationData.DEFAULT.scoreRegion
-    private var wicketRect: Rect = CalibrationData.DEFAULT.wicketRegion
+private var aimRect: CalRect = CalibrationData.DEFAULT.aimRegion
+     private var scoreRect: CalRect = CalibrationData.DEFAULT.scoreRegion
+     private var wicketRect: CalRect = CalibrationData.DEFAULT.wicketRegion
 
     // Temporary tap tracker for two-point box definition (top-left and bottom-right taps)
     private var firstTapX: Int = -1
@@ -54,7 +53,7 @@ class CalibrateSession(
             val top = Math.min(firstTapY, y)
             val right = Math.max(firstTapX, x)
             val bottom = Math.max(firstTapY, y)
-            val rect = Rect(left, top, Math.max(right, left + 10), Math.max(bottom, top + 10))
+            val rect = CalRect(left, top, Math.max(right, left + 10), Math.max(bottom, top + 10))
 
             applyRectForCurrentStep(rect)
             firstTapX = -1
@@ -70,7 +69,7 @@ class CalibrateSession(
         advanceStep()
     }
 
-    private fun applyRectForCurrentStep(rect: Rect) {
+    private fun applyRectForCurrentStep(rect: CalRect) {
         when (currentStep) {
             Step.AIM_REGION -> aimRect = rect
             Step.SCORE_REGION -> scoreRect = rect
