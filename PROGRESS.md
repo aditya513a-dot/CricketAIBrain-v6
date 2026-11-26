@@ -16,7 +16,8 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 ./gradlew assembleDebug and ./gradlew testDebugUnitTest.
 
 ## Next
-- Step 4: IN-PROGRESS (Fixed typo companion5 in Calibration.kt).
+- Step 4: DONE (VisionEngine.kt, Calibration.kt, FrameAnalyzer.kt (R4 VirtualDisplayThrottle), ScoreOcr.kt, and green unit tests).
+- CI: PASS — run 45812262327 (assembleDebug + testDebugUnitTest).
 
 ## Rule from now on
 Every step: keep ./gradlew testDebugUnitTest in build_apk.yml, commit + push,
