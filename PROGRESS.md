@@ -3,19 +3,22 @@ Updated: 2026-11-26
 
 ## Status
 - Step 1: DONE (skeleton, Gradle wrapper, manifest, resources, CI workflow).
-- CI: PASS — run 45792455192, APK artifact "CricketAIBrain-APK".
+- Step 2: DONE (core/AppState, LogBuffer, Prefs, SecureKeyStore + brain/ReflexBrain).
+  - Tests: 21 JVM unit tests green (softmax sum, forward pass, zero-weight uniform,
+    save/load round-trip, ring buffer cap 400, AppState transitions).
+- CI: PASS — run 45796030758 (assembleDebug + testDebugUnitTest).
 - Repo: aditya513a-dot/CricketAIBrain-v6 (private). Old public repo untouched.
 
 ## CI note (differs from AGENTS.md)
 android-actions/setup-android@v3 is broken on current runners ("tools" package
-removed). Workflow now finds sdkmanager, exports ANDROID_HOME/ANDROID_SDK_ROOT,
-accepts licenses, installs platforms;android-36 + build-tools;36.0.0, and uses
-actions/setup-java@v5 with ./gradlew assembleDebug.
+removed). Workflow finds sdkmanager, exports ANDROID_HOME/ANDROID_SDK_ROOT,
+accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
+./gradlew assembleDebug and ./gradlew testDebugUnitTest.
 
 ## Next
-- Step 2: core/* (AppState, LogBuffer, Prefs, SecureKeyStore) + ReflexBrain.kt
-  + unit tests (forward pass, softmax sum, save/load round-trip).
+- Step 3: HumanTouchAccessibilityService.kt + GestureSequencer.kt
+  (+ unit test for token cancel-all).
 
 ## Rule from now on
-Every step: add ./gradlew testDebugUnitTest to build_apk.yml, commit + push,
+Every step: keep ./gradlew testDebugUnitTest in build_apk.yml, commit + push,
 and stop only after CI is green.
