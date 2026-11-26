@@ -1,7 +1,6 @@
 package com.cricketai.brain.brain
 
 import android.content.Context
-import android.content.SharedPreferences
 import com.cricketai.brain.core.LogBuffer
 import java.io.BufferedWriter
 import java.io.File
@@ -21,31 +20,6 @@ class TrainingLog(private val baseDir: File) {
     /** Production constructor that derives baseDir from Context.filesDir. */
     constructor(context: Context) : this(context.filesDir)
 
-    private val prefs = object : SharedPreferences {
-        private val map = java.util.concurrent.ConcurrentHashMap<String, Any>()
-        override fun edit(): Editor {
-            return object : Editor {
-                override fun putInt(key: String, value: Int): Editor { map[key] = value; return this }
-                override fun putFloat(key: String, value: Float): Editor { map[key] = value; return this }
-                override fun putLong(key: String, value: Long): Editor { map[key] = value; return this }
-                override fun putString(key: String, value: String?): Editor { map[key] = value; return this }
-                override fun putBoolean(key: String, value: Boolean): Editor { map[key] = value; return this }
-                override fun remove(key: String): Editor { map.remove(key); return this }
-                override fun clear(): Editor { map.clear(); return this }
-                override fun apply() = true
-                override fun commit() = true
-            }
-        }
-        override fun getInt(key: String, defValue: Int) = map[key] as? Int ?: defValue
-        override fun getFloat(key: String, defValue: Float) = map[key] as? Float ?: defValue
-        override fun getLong(key: String, defValue: Long) = map[key] as? Long ?: defValue
-        override fun getString(key: String, defValue: String?) = map[key] as? String ?: defValue
-        override fun getBoolean(key: String, defValue: Boolean) = map[key] as? Boolean ?: defValue
-        override fun contains(key: String) = map.containsKey(key)
-        override fun getAll() = map.toMap()
-        override fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
-        override fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
-    }
     private val TAG = "TrainingLog"
 
     @Volatile
@@ -91,7 +65,7 @@ class TrainingLog(private val baseDir: File) {
             LogBuffer.e(TAG, "Failed to open training log file", e)
             currentSessionIdInternal = null
         }
-        return sessionId ?: ""
+        return sessionId
     }
 
     /**
@@ -114,7 +88,8 @@ class TrainingLog(private val baseDir: File) {
                 json.put("y", sample.y)
                 val meterObj = JSONObject()
                 meterObj.put("color", sample.meter.color)
-                meterObj.put("position", sample.meter.position)
+                // JSONObject rejects NaN/Infinity, so sanitize before writing.
+                meterObj.put("position", if (sample.meter.position.isFinite()) sample.meter.position else 0f)
                 json.put("meter", meterObj)
                 val stateArray = JSONArray()
                 for (v in sample.state) {

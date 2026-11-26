@@ -1,11 +1,9 @@
 package com.cricketai.brain.brain
 
-import android.graphics.Color
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -77,10 +75,10 @@ class TrainingLogTest {
             assertEquals(orig.x, read.x)
             assertEquals(orig.y, read.y)
             assertEquals(orig.meter.color, read.meter.color)
-            assertEquals(orig.meter.position, read.meter.position, 1e-6)
+            assertEquals(orig.meter.position, read.meter.position, 1e-6f)
             assertEquals(orig.state.size, read.state.size)
             for (j in orig.state.indices) {
-                assertEquals(orig.state[j], read.state[j], 1e-6)
+                assertEquals(orig.state[j], read.state[j], 1e-6f)
             }
             assertEquals(orig.sessionId, read.sessionId)
         }
@@ -96,7 +94,7 @@ class TrainingLogTest {
         }
         log.endSession()
 
-        val file = File(tempDir.filesDir, "training/training_log_$sessionId.jsonl")
+        val file = File(tempDir, "training/training_log_$sessionId.jsonl")
         val lines = file.readLines()
         for (line in lines) {
             val json = org.json.JSONObject(line)
@@ -118,8 +116,8 @@ class TrainingLogTest {
 
         assertFalse(session1 == session2)
 
-        val file1 = File(tempDir.filesDir, "training/training_log_$session1.jsonl")
-        val file2 = File(tempDir.filesDir, "training/training_log_$session2.jsonl")
+        val file1 = File(tempDir, "training/training_log_$session1.jsonl")
+        val file2 = File(tempDir, "training/training_log_$session2.jsonl")
         assertTrue(file1.isFile)
         assertTrue(file2.isFile)
         assertEquals(1, file1.readLines().size)
@@ -140,7 +138,7 @@ class TrainingLogTest {
             shot = 4,
             x = 100,
             y = 200,
-            meter = TrainingLog.MeterInfo(Color.GREEN, Float.NaN),
+            meter = TrainingLog.MeterInfo(0xFF00FF00.toInt(), Float.NaN),
             state = state,
             sessionId = sessionId
         )
@@ -150,8 +148,8 @@ class TrainingLogTest {
         val readBack = log.getAllSamples(sessionId)
         assertEquals(1, readBack.size)
         val read = readBack[0]
-        // Non-finite meter position should become 0 (sanitized by JSONObject? actually it will throw)
-        // Non-finite state values should become 0
+        // Non-finite meter position and state values must be written as 0.
+        assertTrue("Meter position should be finite: ${read.meter.position}", read.meter.position.isFinite())
         for (v in read.state) {
             assertTrue("State value should be finite: $v", v.isFinite())
         }
@@ -175,7 +173,7 @@ class TrainingLogTest {
 
         // All three files should exist
         for (s in listOf(session1, session2, session3)) {
-            val f = File(tempDir.filesDir, "training/training_log_$s.jsonl")
+            val f = File(tempDir, "training/training_log_$s.jsonl")
             assertTrue("${f.name} should exist", f.isFile)
             assertEquals(1, f.readLines().size)
         }
@@ -202,8 +200,7 @@ class TrainingLogTest {
 
     @Test
     fun testStartSessionReturnsEmptyStringOnFailure() {
-        // Create a context where filesDir is not writable (simulate by using a file instead of dir)
-        // Hard to simulate in pure JVM, but we can at least verify the method doesn't crash
+        // A non-writable baseDir is hard to simulate portably; verify the happy path does not crash.
         val log = TrainingLog(tempDir)
         val sessionId = log.startSession()
         assertTrue(sessionId.startsWith("rec_"))
@@ -221,7 +218,7 @@ class TrainingLogTest {
             shot = shot,
             x = x,
             y = y,
-            meter = TrainingLog.MeterInfo(Color.GREEN, 0.75f),
+            meter = TrainingLog.MeterInfo(0xFF00FF00.toInt(), 0.75f),
             state = FloatArray(16) { (it + 1) * 0.1f },
             sessionId = sessionId
         )

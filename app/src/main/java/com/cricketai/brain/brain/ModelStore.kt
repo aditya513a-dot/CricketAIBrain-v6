@@ -1,20 +1,17 @@
 package com.cricketai.brain.brain
 
 import android.content.Context
-import android.content.SharedPreferences
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.core.Prefs
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
-import java.io.FileInputStream
 import java.io.FileWriter
 import java.io.FileReader
-import java.io.BufferedReader
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 /**
  * ModelStore: manages ReflexBrain weights, StrategyConfig, and safety snapshots.
@@ -288,7 +285,7 @@ class ModelStore(private val baseDir: File) {
                     dir.deleteRecursively()
                     LogBuffer.i(TAG, "Rotated out old safety snapshot: ${dir.name}")
                 } catch (e: Exception) {
-                    LogBuffer.w(TAG, "Failed to delete old safety snapshot ${dir.name}", e)
+                    LogBuffer.e(TAG, "Failed to delete old safety snapshot ${dir.name}", e)
                 }
             }
         }
@@ -301,7 +298,23 @@ class ModelStore(private val baseDir: File) {
         ioExecutor.shutdown()
     }
 
-    companion object {
-        const val SAFETY_PREFIX = "pre_rl_safety-"
+    /**
+     * Blocks until every queued I/O task has run, so callers can verify results
+     * without racing the IO executor. Intended for tests and ordered shutdown.
+     */
+    fun awaitIdle(timeoutMs: Long = 2000L): Boolean {
+        val latch = CountDownLatch(1)
+        try {
+            ioExecutor.execute { latch.countDown() }
+        } catch (e: RejectedExecutionException) {
+            LogBuffer.w(TAG, "awaitIdle after shutdown")
+            return false
+        }
+        return try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
     }
 }

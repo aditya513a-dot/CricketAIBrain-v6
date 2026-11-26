@@ -3,15 +3,12 @@ package com.cricketai.brain.brain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class ModelStoreTest {
 
@@ -54,16 +51,14 @@ class ModelStoreTest {
             overs = 10,
             runs = 85,
             wickets = 3,
-            learningRate = ReflexBrain.LEARNING_RATE,
-            epsilon = ReflexBrain.EPSILON,
+            learningRate = ReflexBrain.LEARNING_RATE.toFloat(),
+            epsilon = ReflexBrain.EPSILON.toFloat(),
             updatedAt = System.currentTimeMillis()
         )
 
-        // Save active
-        val latch = CountDownLatch(1)
+        // Save active, then wait for the single-threaded IO executor to drain.
         store.saveActive(brain, strategy, metadata)
-        // Wait for async I/O
-        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        assertTrue(store.awaitIdle())
 
         // Create fresh brain and strategy, load
         val brain2 = ReflexBrain(File(tempDir, "brain2.bin"), 99L)
@@ -92,9 +87,8 @@ class ModelStoreTest {
     fun testSafetySnapshotCreatedBeforeFirstUpdate() {
         val initialWeights = brain.snapshotWeights()
 
-        val latch = CountDownLatch(1)
         store.createSafetySnapshot(brain, "pre_rl")
-        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        assertTrue(store.awaitIdle())
 
         val snapshots = store.listSafetySnapshots()
         assertEquals(1, snapshots.size)
@@ -119,9 +113,8 @@ class ModelStoreTest {
     fun testSafetyRotationKeepsLast3() {
         // Create 4 snapshots
         for (i in 1..4) {
-            val latch = CountDownLatch(1)
             store.createSafetySnapshot(brain, "pre_rl")
-            assertTrue(latch.await(2, TimeUnit.SECONDS))
+            assertTrue(store.awaitIdle())
             Thread.sleep(10) // Ensure different timestamps
         }
 
@@ -138,9 +131,8 @@ class ModelStoreTest {
     @Test
     fun testRestoreSafetySnapshotLoadsWeights() {
         // Create a snapshot
-        val latch1 = CountDownLatch(1)
         store.createSafetySnapshot(brain, "pre_rl")
-        assertTrue(latch1.await(2, TimeUnit.SECONDS))
+        assertTrue(store.awaitIdle())
 
         val snapshots = store.listSafetySnapshots()
         assertEquals(1, snapshots.size)
@@ -148,7 +140,6 @@ class ModelStoreTest {
 
         // Modify brain
         brain.policyGradientUpdate(FloatArray(16) { 0.5f }, 7, 10.0)
-        val modifiedWeights = brain.snapshotWeights()
 
         // Restore from snapshot
         val restored = store.restoreSafetySnapshot(brain, snapshotDir)
@@ -169,9 +160,8 @@ class ModelStoreTest {
     @Test
     fun testListSafetySnapshotsSortedNewestFirst() {
         for (i in 1..3) {
-            val latch = CountDownLatch(1)
             store.createSafetySnapshot(brain, "pre_rl")
-            assertTrue(latch.await(2, TimeUnit.SECONDS))
+            assertTrue(store.awaitIdle())
             Thread.sleep(10)
         }
 
@@ -187,14 +177,13 @@ class ModelStoreTest {
     fun testAtomicWriteUsesTmpRename() {
         val metadata = ModelStore.ModelMetadata(
             overs = 5, runs = 40, wickets = 2,
-            learningRate = ReflexBrain.LEARNING_RATE,
-            epsilon = ReflexBrain.EPSILON,
+            learningRate = ReflexBrain.LEARNING_RATE.toFloat(),
+            epsilon = ReflexBrain.EPSILON.toFloat(),
             updatedAt = System.currentTimeMillis()
         )
 
-        val latch = CountDownLatch(1)
         store.saveActive(brain, strategy, metadata)
-        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        assertTrue(store.awaitIdle())
 
         val activeDir = File(tempDir, "models/active")
         val weightsFile = File(activeDir, ReflexBrain.DEFAULT_FILE_NAME)
@@ -223,9 +212,8 @@ class ModelStoreTest {
         val loaded = brain2.load(weightsFile)
         assertFalse("Should reject corrupt weights", loaded)
 
-        // Original weights should be unchanged
-        val originalWeights = brain.snapshotWeights()
-        val currentWeights = brain2.snapshotWeights() // brain2 has fresh init
+        // brain2 keeps its fresh init weights; the corrupt file must not replace them
+        val currentWeights = brain2.snapshotWeights()
         // brain2 should still have valid weights (not the corrupt ones)
         for (w in currentWeights) {
             assertTrue("All weights should be finite", w.isFinite())

@@ -45,42 +45,43 @@ class Prefs(private val prefs: SharedPreferences) {
 
     fun contains(key: String): Boolean = prefs.contains(key)
 
-    /** Production factory using Android SharedPreferences. */
-    fun fromContext(context: Context): Prefs {
-        return Prefs(context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE))
-    }
-
-    /** Test factory using in-memory map (no Android framework). */
-    fun fromBaseDir(baseDir: java.io.File): Prefs {
-        return Prefs(object : SharedPreferences {
-            private val map = java.util.concurrent.ConcurrentHashMap<String, Any>()
-            override fun edit(): Editor {
-                return object : Editor {
-                    override fun putInt(key: String, value: Int): Editor { map[key] = value; return this }
-                    override fun putFloat(key: String, value: Float): Editor { map[key] = value; return this }
-                    override fun putLong(key: String, value: Long): Editor { map[key] = value; return this }
-                    override fun putString(key: String, value: String?): Editor { map[key] = value; return this }
-                    override fun putBoolean(key: String, value: Boolean): Editor { map[key] = value; return this }
-                    override fun remove(key: String): Editor { map.remove(key); return this }
-                    override fun clear(): Editor { map.clear(); return this }
-                    override fun apply() = true
-                    override fun commit() = true
-                }
-            }
-            override fun getInt(key: String, defValue: Int) = map[key] as? Int ?: defValue
-            override fun getFloat(key: String, defValue: Float) = map[key] as? Float ?: defValue
-            override fun getLong(key: String, defValue: Long) = map[key] as? Long ?: defValue
-            override fun getString(key: String, defValue: String?) = map[key] as? String ?: defValue
-            override fun getBoolean(key: String, defValue: Boolean) = map[key] as? Boolean ?: defValue
-            override fun contains(key: String) = map.containsKey(key)
-            override fun getAll() = map.toMap()
-            override fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
-            override fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
-        })
-    }
-
     companion object {
         private const val FILE_NAME = "cricketai_prefs_v6"
+
+        /** Production factory using Android SharedPreferences. */
+        fun fromContext(context: Context): Prefs {
+            val appContext = context.applicationContext ?: context
+            return Prefs(appContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE))
+        }
+
+        /** Test factory using in-memory map (no Android framework). */
+        fun fromBaseDir(baseDir: java.io.File): Prefs {
+            return Prefs(object : SharedPreferences {
+                private val map = java.util.concurrent.ConcurrentHashMap<String, Any>()
+                override fun edit(): Editor {
+                    return object : Editor {
+                        override fun putInt(key: String, value: Int): Editor { map[key] = value; return this }
+                        override fun putFloat(key: String, value: Float): Editor { map[key] = value; return this }
+                        override fun putLong(key: String, value: Long): Editor { map[key] = value; return this }
+                        override fun putString(key: String, value: String?): Editor { map[key] = value; return this }
+                        override fun putBoolean(key: String, value: Boolean): Editor { map[key] = value; return this }
+                        override fun remove(key: String): Editor { map.remove(key); return this }
+                        override fun clear(): Editor { map.clear(); return this }
+                        override fun apply() = true
+                        override fun commit() = true
+                    }
+                }
+                override fun getInt(key: String, defValue: Int) = map[key] as? Int ?: defValue
+                override fun getFloat(key: String, defValue: Float) = map[key] as? Float ?: defValue
+                override fun getLong(key: String, defValue: Long) = map[key] as? Long ?: defValue
+                override fun getString(key: String, defValue: String?) = map[key] as? String ?: defValue
+                override fun getBoolean(key: String, defValue: Boolean) = map[key] as? Boolean ?: defValue
+                override fun contains(key: String) = map.containsKey(key)
+                override fun getAll() = map.toMap()
+                override fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
+                override fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {}
+            })
+        }
 
         // Game state keys (updated by GameState / RewardDetector)
         const val KEY_OVERS = "game_overs"
