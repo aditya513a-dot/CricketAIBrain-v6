@@ -40,6 +40,12 @@ class HumanTouchAccessibilityService : AccessibilityService() {
         paused = false
         instance = this
         LogBuffer.i(TAG, "Accessibility service connected")
+        if (com.cricketai.brain.overlay.OverlayManager.hasOverlayPermission(this)) {
+            com.cricketai.brain.overlay.BubbleController.show(this)
+            LogBuffer.i(TAG, "Overlay permission granted; bubble shown on service connect")
+        } else {
+            LogBuffer.w(TAG, "Overlay permission missing on service connect; bubble not shown")
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -48,6 +54,8 @@ class HumanTouchAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         cancelAllGestures()
+        com.cricketai.brain.overlay.BubbleController.dismiss()
+        com.cricketai.brain.overlay.OverlayManager.detachAll()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -176,8 +184,10 @@ class HumanTouchAccessibilityService : AccessibilityService() {
         sequencer.cancelAll()
         pauseListeners.clear()
         paused = false
+        com.cricketai.brain.overlay.BubbleController.dismiss()
+        com.cricketai.brain.overlay.OverlayManager.detachAll()
         if (instance === this) instance = null
-        LogBuffer.i(TAG, "Accessibility service destroyed")
+        LogBuffer.i(TAG, "Accessibility service destroyed and overlays detached")
     }
 
     companion object {
