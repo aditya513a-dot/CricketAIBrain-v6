@@ -35,6 +35,7 @@ class VirtualDisplayThrottleTest {
     }
 }
 
+@Suppress("DEPRECATION")
 class ScoreOcrTest {
 
     @Test

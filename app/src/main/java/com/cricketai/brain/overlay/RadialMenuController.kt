@@ -9,7 +9,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.cricketai.brain.core.AppState
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.core.SecureKeyStore
 
@@ -25,9 +24,6 @@ object RadialMenuController {
     private var menuControl: ControlWindow? = null
     @Volatile
     private var dialogControl: ControlWindow? = null
-
-    // App state singleton instance for mode transitions
-    private val appState = AppState()
 
     @Synchronized
     fun toggle(context: Context) {

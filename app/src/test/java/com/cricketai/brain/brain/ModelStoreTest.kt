@@ -3,12 +3,15 @@ package com.cricketai.brain.brain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class ModelStoreTest {
 
@@ -233,6 +236,41 @@ class ModelStoreTest {
     fun testGetLatestSafetySnapshotReturnsNullWhenEmpty() {
         val latest = store.getLatestSafetySnapshot()
         assertNull(latest)
+    }
+
+    @Test
+    fun testSafetySnapshotCallbackReportsCreatedDirectory() {
+        val latch = CountDownLatch(1)
+        var reported: File? = null
+
+        store.createSafetySnapshot(brain, "pre_rl") { dir ->
+            reported = dir
+            latch.countDown()
+        }
+
+        assertTrue("snapshot callback timed out", latch.await(2, TimeUnit.SECONDS))
+        val snapshotDir = reported
+        assertNotNull(snapshotDir)
+        val dir = snapshotDir!!
+        assertTrue(File(dir, "weights.bin").isFile)
+        assertTrue(File(dir, "metadata.json").isFile)
+        assertTrue(store.listSafetySnapshots().contains(dir))
+    }
+
+    @Test
+    fun testSafetySnapshotCallbackReportsFailureAfterShutdown() {
+        store.shutdown()
+
+        val latch = CountDownLatch(1)
+        var reported: File? = File(tempDir, "sentinel")
+
+        store.createSafetySnapshot(brain) { dir ->
+            reported = dir
+            latch.countDown()
+        }
+
+        assertTrue("failure callback timed out", latch.await(2, TimeUnit.SECONDS))
+        assertNull("a failed snapshot must report null", reported)
     }
 
     // ──────────────────────────────────────────────────────────────────────

@@ -225,7 +225,8 @@ class FeatureExtractor(
     companion object {
         const val FEATURE_COUNT = 16
 
-        private const val F_METER_POSITION = 0
+        /** Index of the normalised meter position inside the state vector. */
+        const val F_METER_POSITION = 0
         private const val F_METER_RED = 1
         private const val F_METER_GREEN = 2
         private const val F_METER_BLUE = 3

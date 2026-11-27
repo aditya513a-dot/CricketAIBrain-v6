@@ -1,20 +1,23 @@
 package com.cricketai.brain.vision
 
 import android.app.Service
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Build
+import android.os.SystemClock
 import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.content.Context
-import android.view.Surface
+import com.cricketai.brain.agent.FrameBus
+import com.cricketai.brain.agent.FramePacker
 import com.cricketai.brain.core.LogBuffer
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * VisionEngine: Foreground service managing MediaProjection, VirtualDisplay, and ImageReader.
@@ -31,7 +34,6 @@ class VisionEngine : Service() {
     private var visionHandler: Handler? = null
 
     private val throttle = VirtualDisplayThrottle()
-    private val latestFrameRef = AtomicReference<ByteArray?>()
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -44,6 +46,7 @@ class VisionEngine : Service() {
     override fun onCreate() {
         super.onCreate()
         projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        ensureNotificationChannel()
         visionThread = HandlerThread("VisionThread").apply { start() }
         visionHandler = Handler(visionThread!!.looper)
     }
@@ -61,8 +64,18 @@ class VisionEngine : Service() {
         return START_NOT_STICKY
     }
 
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "CricketAI Vision", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
     private fun startForegroundServiceType(resultData: Intent) {
-        val notification = android.app.Notification.Builder(this, "CricketAIChannel")
+        val notification = android.app.Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("CricketAI Vision")
             .setContentText("Screen capture active")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
@@ -95,10 +108,26 @@ class VisionEngine : Service() {
                 if (image != null) {
                     try {
                         val planes = image.planes
-                        val buffer = planes[0].buffer
+                        val plane = planes[0]
+                        val buffer = plane.buffer
                         val bytes = ByteArray(buffer.remaining())
                         buffer.get(bytes)
-                        latestFrameRef.set(bytes)
+                        val frame = FramePacker.pack(
+                            width = image.width,
+                            height = image.height,
+                            rowStride = plane.rowStride,
+                            pixelStride = plane.pixelStride,
+                            source = bytes,
+                            timestampMs = SystemClock.elapsedRealtime()
+                        )
+                        if (frame != null) {
+                            FrameBus.publish(frame)
+                        } else {
+                            LogBuffer.w(
+                                "VisionEngine",
+                                "Dropped malformed frame ${image.width}x${image.height}"
+                            )
+                        }
                     } catch (e: Exception) {
                         LogBuffer.e("VisionEngine", "Error reading image frame: ${e.message}")
                     } finally {
@@ -129,6 +158,7 @@ class VisionEngine : Service() {
         mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
         mediaProjection = null
+        FrameBus.clear()
         visionThread?.quitSafely()
         visionThread = null
         stopSelf()
@@ -140,4 +170,8 @@ class VisionEngine : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private companion object {
+        const val CHANNEL_ID = "CricketAIChannel"
+    }
 }

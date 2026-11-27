@@ -202,47 +202,74 @@ class ModelStore(private val baseDir: File) {
      * Creates a safety snapshot before the first RL update of a PLAY session.
      * Called by AgentLoop when PLAY starts and before the first policyGradientUpdate.
      * After creation, rotates to keep only the 3 most recent snapshots.
+     *
+     * @param onComplete invoked on the IO thread with the snapshot directory, or
+     *   null when the snapshot could not be created. AgentLoop uses it to gate
+     *   RL updates: no snapshot, no weight change.
      */
-    fun createSafetySnapshot(brain: ReflexBrain, tag: String = "pre_rl") {
-        ioExecutor.execute {
-            try {
-                val timestamp = System.currentTimeMillis()
-                val dirName = "${tag}_safety-$timestamp"
-                val snapshotDir = File(safetyBaseDir, dirName)
-                if (!snapshotDir.mkdirs()) {
-                    LogBuffer.e(TAG, "Failed to create safety snapshot dir $dirName")
-                    return@execute
+    fun createSafetySnapshot(
+        brain: ReflexBrain,
+        tag: String = "pre_rl",
+        onComplete: ((File?) -> Unit)? = null
+    ) {
+        try {
+            ioExecutor.execute {
+                var result: File? = null
+                try {
+                    val timestamp = System.currentTimeMillis()
+                    val dirName = "${tag}_safety-$timestamp"
+                    val snapshotDir = File(safetyBaseDir, dirName)
+                    if (!snapshotDir.mkdirs()) {
+                        LogBuffer.e(TAG, "Failed to create safety snapshot dir $dirName")
+                        notifySnapshot(onComplete, null)
+                        return@execute
+                    }
+
+                    val weightsFile = File(snapshotDir, "weights.bin")
+                    val saved = brain.save(weightsFile)
+                    if (!saved) {
+                        LogBuffer.e(TAG, "Failed to save safety weights")
+                        snapshotDir.deleteRecursively()
+                        notifySnapshot(onComplete, null)
+                        return@execute
+                    }
+
+                    val metadata = ModelMetadata(
+                        overs = prefs.getInt(Prefs.KEY_OVERS, 0),
+                        runs = prefs.getInt(Prefs.KEY_RUNS, 0),
+                        wickets = prefs.getInt(Prefs.KEY_WICKETS, 0),
+                        learningRate = ReflexBrain.LEARNING_RATE.toFloat(),
+                        epsilon = ReflexBrain.EPSILON.toFloat(),
+                        updatedAt = timestamp
+                    )
+                    val metadataFile = File(snapshotDir, "metadata.json")
+                    FileWriter(metadataFile).use { out ->
+                        out.write(metadata.toJson().toString(2))
+                        out.flush()
+                    }
+
+                    LogBuffer.i(TAG, "Created safety snapshot: $dirName")
+
+                    // Rotate: keep only last 3
+                    rotateSafetySnapshots()
+                    result = snapshotDir
+                } catch (e: Exception) {
+                    LogBuffer.e(TAG, "createSafetySnapshot failed", e)
                 }
-
-                val weightsFile = File(snapshotDir, "weights.bin")
-                val saved = brain.save(weightsFile)
-                if (!saved) {
-                    LogBuffer.e(TAG, "Failed to save safety weights")
-                    snapshotDir.deleteRecursively()
-                    return@execute
-                }
-
-                val metadata = ModelMetadata(
-                    overs = prefs.getInt(Prefs.KEY_OVERS, 0),
-                    runs = prefs.getInt(Prefs.KEY_RUNS, 0),
-                    wickets = prefs.getInt(Prefs.KEY_WICKETS, 0),
-                    learningRate = ReflexBrain.LEARNING_RATE.toFloat(),
-                    epsilon = ReflexBrain.EPSILON.toFloat(),
-                    updatedAt = timestamp
-                )
-                val metadataFile = File(snapshotDir, "metadata.json")
-                FileWriter(metadataFile).use { out ->
-                    out.write(metadata.toJson().toString(2))
-                    out.flush()
-                }
-
-                LogBuffer.i(TAG, "Created safety snapshot: $dirName")
-
-                // Rotate: keep only last 3
-                rotateSafetySnapshots()
-            } catch (e: Exception) {
-                LogBuffer.e(TAG, "createSafetySnapshot failed", e)
+                notifySnapshot(onComplete, result)
             }
+        } catch (e: RejectedExecutionException) {
+            // Store already shut down (EXIT path): report failure, never throw.
+            LogBuffer.w(TAG, "createSafetySnapshot after shutdown")
+            notifySnapshot(onComplete, null)
+        }
+    }
+
+    private fun notifySnapshot(onComplete: ((File?) -> Unit)?, dir: File?) {
+        try {
+            onComplete?.invoke(dir)
+        } catch (t: Throwable) {
+            LogBuffer.e(TAG, "safety snapshot callback failed", t)
         }
     }
 

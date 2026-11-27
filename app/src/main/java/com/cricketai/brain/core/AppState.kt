@@ -82,7 +82,34 @@ class AppState {
         State.PAUSED -> from == State.PLAYING
     }
 
-    private companion object {
-        const val TAG = "AppState"
+    companion object {
+        private const val TAG = "AppState"
+
+        private val sharedLock = Any()
+
+        @Volatile
+        private var sharedInstance: AppState? = null
+
+        /**
+         * Process-wide state machine. Every controller (CAL, REC, PLAY, the
+         * accessibility kill switch) must use this instance; a private
+         * `AppState()` would create an isolated machine and mode changes would
+         * never reach the agent loop.
+         */
+        val shared: AppState
+            get() {
+                sharedInstance?.let { return it }
+                return synchronized(sharedLock) {
+                    sharedInstance ?: AppState().also { sharedInstance = it }
+                }
+            }
+
+        /** Test hook: drops listeners and creates a fresh singleton next access. */
+        internal fun resetSharedForTest() {
+            synchronized(sharedLock) {
+                sharedInstance?.clearListeners()
+                sharedInstance = null
+            }
+        }
     }
 }

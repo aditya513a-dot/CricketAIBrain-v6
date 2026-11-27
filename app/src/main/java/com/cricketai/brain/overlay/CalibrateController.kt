@@ -121,7 +121,7 @@ object CalibrateController {
     @Volatile
     private var session: CalibrateSession? = null
 
-    private val appState = AppState()
+    private val appState = AppState.shared
 
     @Synchronized
     fun start(context: Context) {
@@ -261,21 +261,7 @@ object CalibrateController {
     }
 
     private fun saveCalibration(context: Context, data: CalibrationData) {
-        val prefs = Prefs.fromContext(context)
-        prefs.putInt("cal_aim_l", data.aimRegion.left)
-        prefs.putInt("cal_aim_t", data.aimRegion.top)
-        prefs.putInt("cal_aim_r", data.aimRegion.right)
-        prefs.putInt("cal_aim_b", data.aimRegion.bottom)
-
-        prefs.putInt("cal_score_l", data.scoreRegion.left)
-        prefs.putInt("cal_score_t", data.scoreRegion.top)
-        prefs.putInt("cal_score_r", data.scoreRegion.right)
-        prefs.putInt("cal_score_b", data.scoreRegion.bottom)
-
-        prefs.putInt("cal_wicket_l", data.wicketRegion.left)
-        prefs.putInt("cal_wicket_t", data.wicketRegion.top)
-        prefs.putInt("cal_wicket_r", data.wicketRegion.right)
-        prefs.putInt("cal_wicket_b", data.wicketRegion.bottom)
+        data.saveToPrefs(Prefs.fromContext(context))
     }
 
     @Synchronized

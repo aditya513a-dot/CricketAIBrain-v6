@@ -73,7 +73,11 @@ class ShotPlanner(
     private val epsilon: Double = ReflexBrain.EPSILON
 ) {
 
-    fun decide(state: FloatArray, strategy: StrategyConfig.Strategy): ShotDecision {
+    fun decide(
+        state: FloatArray,
+        strategy: StrategyConfig.Strategy,
+        calibration: CalibrationData = this.calibration
+    ): ShotDecision {
         val rawProbs = brain.policy(state)
         val biased = strategy.applyBias(rawProbs)
         val index = if (random.nextDouble() < epsilon) {

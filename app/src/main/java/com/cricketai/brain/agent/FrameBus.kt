@@ -67,3 +67,49 @@ object FrameBus {
 
     fun frameCount(): Long = framesSeen.get()
 }
+
+/**
+ * Converts one `android.media.Image` plane into a [GameFrame].
+ *
+ * Pure Kotlin so row padding and unusual pixel strides are covered by JVM tests.
+ * When [pixelStride] is already 4 the source array is adopted without a copy
+ * (the caller must not reuse it); other strides are repacked into a tight
+ * RGBA_8888 buffer.
+ *
+ * @return null for malformed geometry or a buffer that is too small.
+ */
+object FramePacker {
+
+    fun pack(
+        width: Int,
+        height: Int,
+        rowStride: Int,
+        pixelStride: Int,
+        source: ByteArray,
+        timestampMs: Long
+    ): GameFrame? {
+        if (width <= 0 || height <= 0) return null
+        if (pixelStride < 4 || rowStride < width * pixelStride) return null
+        if (source.size < rowStride * (height - 1) + width * pixelStride) return null
+
+        if (pixelStride == 4) {
+            return GameFrame(width, height, rowStride, source, timestampMs)
+        }
+
+        val packedStride = width * 4
+        val packed = ByteArray(packedStride * height)
+        for (y in 0 until height) {
+            val sourceRow = y * rowStride
+            val targetRow = y * packedStride
+            for (x in 0 until width) {
+                val src = sourceRow + x * pixelStride
+                val dst = targetRow + x * 4
+                packed[dst] = source[src]
+                packed[dst + 1] = source[src + 1]
+                packed[dst + 2] = source[src + 2]
+                packed[dst + 3] = source[src + 3]
+            }
+        }
+        return GameFrame(width, height, packedStride, packed, timestampMs)
+    }
+}

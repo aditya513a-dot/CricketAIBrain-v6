@@ -1,9 +1,20 @@
 package com.cricketai.brain.vision
 
 /**
- * Lightweight pixel-diff / digit template matching OCR on the score region,
- * hardened with 2-frame debounce and impossible-delta guard (> 7 runs rejected).
+ * Legacy score debounce helper.
+ *
+ * Superseded by [com.cricketai.brain.agent.RewardDetector], which adds the
+ * >7-run guard, backwards/jump resync, wicket confirmation and the ball reward
+ * pipeline. Kept only so old calibration notes still compile; the agent path
+ * must use RewardDetector.
  */
+@Deprecated(
+    message = "Use RewardDetector: it owns debounce, jump guards, resync and rewards.",
+    replaceWith = ReplaceWith(
+        "RewardDetector",
+        "com.cricketai.brain.agent.RewardDetector"
+    )
+)
 class ScoreOcr {
     private var lastConfirmedScore = 0
     private var pendingCandidateScore = -1

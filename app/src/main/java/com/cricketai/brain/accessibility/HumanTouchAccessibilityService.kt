@@ -8,11 +8,15 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.cricketai.brain.agent.AccessibilityGestureSink
+import com.cricketai.brain.agent.AgentLoop
 import com.cricketai.brain.agent.GesturePlan
 import com.cricketai.brain.agent.GesturePoint
 import com.cricketai.brain.agent.GestureSequencer
 import com.cricketai.brain.agent.GestureStroke
+import com.cricketai.brain.core.AppState
 import com.cricketai.brain.core.LogBuffer
+import com.cricketai.brain.core.PauseSync
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -35,11 +39,21 @@ class HumanTouchAccessibilityService : AccessibilityService() {
     @Volatile
     private var paused = false
 
+    /** Owns the HandlerThread decision loop; created once the service connects. */
+    @Volatile
+    private var agentLoop: AgentLoop? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         paused = false
         instance = this
         LogBuffer.i(TAG, "Accessibility service connected")
+
+        if (agentLoop == null) {
+            agentLoop = AgentLoop(this, AccessibilityGestureSink(this)).also { it.attach() }
+            LogBuffer.i(TAG, "AgentLoop attached to accessibility service")
+        }
+
         if (com.cricketai.brain.overlay.OverlayManager.hasOverlayPermission(this)) {
             com.cricketai.brain.overlay.BubbleController.show(this)
             LogBuffer.i(TAG, "Overlay permission granted; bubble shown on service connect")
@@ -78,6 +92,14 @@ class HumanTouchAccessibilityService : AccessibilityService() {
         if (paused == value) return
         paused = value
         if (paused) cancelAllGestures()
+
+        // R6 also drives the shared state machine so the agent thread, the menu
+        // and the overlays all see the same PLAYING/PAUSED truth.
+        val target = PauseSync.nextState(AppState.shared.current(), paused)
+        if (target != null) {
+            AppState.shared.transitionTo(target)
+        }
+
         LogBuffer.i(TAG, if (paused) "Paused by Volume Down" else "Resumed by Volume Down")
         for (listener in pauseListeners) {
             try {
@@ -181,12 +203,15 @@ class HumanTouchAccessibilityService : AccessibilityService() {
     }
 
     private fun cleanup() {
+        agentLoop?.release()
+        agentLoop = null
         sequencer.cancelAll()
         pauseListeners.clear()
         paused = false
         com.cricketai.brain.overlay.BubbleController.dismiss()
         com.cricketai.brain.overlay.OverlayManager.detachAll()
         if (instance === this) instance = null
+        AppState.shared.reset()
         LogBuffer.i(TAG, "Accessibility service destroyed and overlays detached")
     }
 

@@ -101,5 +101,5 @@ class AgentCycle(
     }
 }
 
-// The Android orchestrator (HandlerThread + GestureSink wiring) is added in
-// Step 8c so this file stays pure and unit-testable for now.
+// The Android HandlerThread orchestrator lives in AgentRuntime.kt (AgentLoop
+// class) so this file stays pure and unit-testable.

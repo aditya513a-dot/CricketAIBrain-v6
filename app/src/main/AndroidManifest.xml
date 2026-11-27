@@ -30,6 +30,11 @@
                 android:resource="@xml/accessibility_config" />
         </service>
 
+        <service
+            android:name=".vision.VisionEngine"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <!-- Step 1 placeholder; real one-shot transparent flow arrives in Step 9. -->
         <activity
             android:name=".MainActivity"
