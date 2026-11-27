@@ -11,6 +11,7 @@ import com.cricketai.brain.brain.StrategyConfig
 import com.cricketai.brain.core.AppState
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.core.Prefs
+import com.cricketai.brain.overlay.StatusChipController
 import com.cricketai.brain.vision.CalibrationData
 
 /**
@@ -96,6 +97,12 @@ class AgentLoop(
     private var store: ModelStore? = null
 
     @Volatile
+    private var strategy: StrategyConfig? = null
+
+    @Volatile
+    private var matchState: GameState? = null
+
+    @Volatile
     private var calibration: CalibrationData? = null
 
     @Volatile
@@ -124,7 +131,10 @@ class AgentLoop(
 
     @Synchronized
     fun stop() {
-        if (!running && thread == null) return
+        if (!running && thread == null) {
+            persistActive()
+            return
+        }
         running = false
         generation++
         handler?.removeCallbacksAndMessages(null)
@@ -136,6 +146,7 @@ class AgentLoop(
         // agent thread never gets another tick to report the cancel.
         sink.cancelAll()
         FrameBus.clear()
+        persistActive()
         LogBuffer.i(TAG, "AgentLoop stopped")
     }
 
@@ -148,6 +159,8 @@ class AgentLoop(
         store = null
         engine = null
         brain = null
+        strategy = null
+        matchState = null
         calibration = null
         LogBuffer.i(TAG, "AgentLoop released")
     }
@@ -160,15 +173,16 @@ class AgentLoop(
             val now = SystemClock.elapsedRealtime()
             val core = ensureEngine()
             val state = appState.current()
-            val playing = state == AppState.State.PLAYING
-            val paused = state == AppState.State.PAUSED || sink.isPaused()
+            // PAUSED is still an active PLAY session: pause freezes decisions but
+            // must not reset the session (or its snapshot / deferred RL queue).
+            val tickState = TickStateResolver.resolve(state, sink.isPaused())
             val currentCalibration = calibration ?: CalibrationData.DEFAULT
 
             val result = core.tick(
                 AgentTickInput(
                     nowMs = now,
-                    playing = playing,
-                    paused = paused,
+                    playing = tickState.playing,
+                    paused = tickState.paused,
                     frame = FrameBus.latest(),
                     calibration = currentCalibration
                 )
@@ -183,6 +197,7 @@ class AgentLoop(
             result.gesture?.let { sink.dispatch(it) }
             result.learnedReward?.let {
                 LogBuffer.d(TAG, "learned shot ${it.shot} runs=${it.runs} reward=${it.reward}")
+                StatusChipController.refresh(appContext, state)
             }
             result.overCompleted?.let {
                 LogBuffer.i(TAG, "over complete: ${it.score}/${it.wickets} in ${it.overs}")
@@ -234,10 +249,42 @@ class AgentLoop(
 
         brain = brainRef
         store = storeRef
+        strategy = strategyRef
+        matchState = stateRef
         calibration = CalibrationData.fromPrefs(Prefs.fromContext(appContext))
         calibrationDirty = false
 
         return AgentEngine(brainRef, stateRef, strategyRef).also { engine = it }
+    }
+
+    /**
+     * Persists the learned weights when a PLAY session ends. This is the only
+     * place that has the live [StrategyConfig], so the coached strategy is kept
+     * instead of overwritten by a fresh default.
+     */
+    private fun persistActive() {
+        val brainRef = brain ?: return
+        val strategyRef = strategy ?: return
+        val stateRef = matchState ?: return
+        val storeRef = store ?: return
+        val snapshot = stateRef.snapshot()
+        try {
+            storeRef.saveActive(
+                brainRef,
+                strategyRef,
+                ModelStore.ModelMetadata(
+                    overs = snapshot.balls / GameState.BALLS_PER_OVER,
+                    runs = snapshot.score,
+                    wickets = snapshot.wickets,
+                    learningRate = ReflexBrain.LEARNING_RATE.toFloat(),
+                    epsilon = ReflexBrain.EPSILON.toFloat(),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        } catch (t: Throwable) {
+            // A shut-down store must never crash a mode transition.
+            LogBuffer.e(TAG, "Could not persist active model", t)
+        }
     }
 
     private fun refreshCalibration() {

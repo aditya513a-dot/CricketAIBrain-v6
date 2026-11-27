@@ -227,9 +227,11 @@ class FeatureExtractor(
 
         /** Index of the normalised meter position inside the state vector. */
         const val F_METER_POSITION = 0
-        private const val F_METER_RED = 1
-        private const val F_METER_GREEN = 2
-        private const val F_METER_BLUE = 3
+
+        // Public so REC labelling can rebuild the meter colour from a state vector.
+        const val F_METER_RED = 1
+        const val F_METER_GREEN = 2
+        const val F_METER_BLUE = 3
         private const val F_BALL_X = 4
         private const val F_BALL_Y = 5
         private const val F_BALL_DX = 6

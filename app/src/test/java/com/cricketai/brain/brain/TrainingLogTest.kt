@@ -207,6 +207,89 @@ class TrainingLogTest {
         log.endSession()
     }
 
+    @Test
+    fun testFeedbackRoundTrip() {
+        val log = TrainingLog(tempDir)
+        val sessionId = log.startSession()
+
+        val first = TrainingLog.FeedbackSample(
+            ts = 1000L,
+            shot = 4,
+            runs = 2,
+            wicket = false,
+            timingErrorMs = -18,
+            x = 540,
+            y = 1700,
+            sessionId = sessionId
+        )
+        val second = TrainingLog.FeedbackSample(
+            ts = 2000L,
+            shot = 6,
+            runs = 0,
+            wicket = true,
+            timingErrorMs = 25,
+            x = 600,
+            y = 1750,
+            sessionId = sessionId
+        )
+        log.logFeedback(first)
+        log.logFeedback(second)
+        log.endSession()
+
+        val readBack = log.getAllFeedback(sessionId)
+        assertEquals(2, readBack.size)
+        assertEquals(first, readBack[0])
+        assertEquals(second, readBack[1])
+    }
+
+    @Test
+    fun testFeedbackRejectsInvalidOutcomes() {
+        val log = TrainingLog(tempDir)
+        val sessionId = log.startSession()
+
+        val valid = TrainingLog.FeedbackSample(1L, 3, 1, false, 0, 0, 0, sessionId)
+        log.logFeedback(valid)
+        // Invalid shot, runs out of range, wrong session: all dropped.
+        log.logFeedback(valid.copy(shot = 1))
+        log.logFeedback(valid.copy(shot = 10))
+        log.logFeedback(valid.copy(runs = -1))
+        log.logFeedback(valid.copy(runs = 7))
+        log.logFeedback(valid.copy(sessionId = "other_session"))
+        log.endSession()
+
+        val readBack = log.getAllFeedback(sessionId)
+        assertEquals(1, readBack.size)
+        assertEquals(3, readBack[0].shot)
+    }
+
+    @Test
+    fun testFeedbackAfterSessionEndIsIgnored() {
+        val log = TrainingLog(tempDir)
+        val sessionId = log.startSession()
+        log.endSession()
+
+        log.logFeedback(TrainingLog.FeedbackSample(1L, 2, 0, false, 0, 0, 0, sessionId))
+
+        assertTrue(log.getAllFeedback(sessionId).isEmpty())
+    }
+
+    @Test
+    fun testFeedbackIsolatedPerSession() {
+        val log = TrainingLog(tempDir)
+        val first = log.startSession()
+        log.logFeedback(TrainingLog.FeedbackSample(1L, 2, 1, false, 0, 0, 0, first))
+        log.endSession()
+
+        val second = log.startSession()
+        log.logFeedback(TrainingLog.FeedbackSample(2L, 5, 6, false, 0, 0, 0, second))
+        log.endSession()
+
+        assertEquals(1, log.getAllFeedback(first).size)
+        assertEquals(1, log.getAllFeedback(second).size)
+        assertEquals(2, log.getAllFeedback(first)[0].shot)
+        assertEquals(5, log.getAllFeedback(second)[0].shot)
+    }
+
     private fun createSample(
         sessionId: String,
         shot: Int,

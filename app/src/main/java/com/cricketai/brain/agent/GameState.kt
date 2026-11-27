@@ -5,7 +5,6 @@ import com.cricketai.brain.core.Prefs
 import java.util.ArrayDeque
 
 private const val TAG = "GameState"
-private const val BALLS_PER_OVER = 6
 private const val MAX_LAST_SIX = 6
 
 /** One completed ball, as seen by the reward layer. */
@@ -42,7 +41,7 @@ class GameState(private val prefs: Prefs? = null) {
         val ballsSinceWicket: Int
     ) {
         val overs: Float
-            get() = balls / BALLS_PER_OVER.toFloat()
+            get() = balls / GameState.BALLS_PER_OVER.toFloat()
 
         val runRate: Float
             get() = if (overs > 0f) score / overs else 0f
@@ -143,5 +142,10 @@ class GameState(private val prefs: Prefs? = null) {
         store.putInt(Prefs.KEY_RUNS, score)
         store.putInt(Prefs.KEY_WICKETS, wickets)
         store.putInt(Prefs.KEY_OVERS, balls / BALLS_PER_OVER)
+    }
+
+    companion object {
+        /** Legal balls in one over; shared by status text and reward bookkeeping. */
+        const val BALLS_PER_OVER = 6
     }
 }

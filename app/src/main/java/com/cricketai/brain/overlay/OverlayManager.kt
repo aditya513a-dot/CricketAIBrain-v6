@@ -49,7 +49,15 @@ object OverlayManager {
     }
 
     @Synchronized
-    fun attachControl(context: Context, role: WindowRole, width: Int, height: Int, view: android.view.View, focusable: Boolean = false): ControlWindow? {
+    fun attachControl(
+        context: Context,
+        role: WindowRole,
+        width: Int,
+        height: Int,
+        view: android.view.View,
+        focusable: Boolean = false,
+        touchable: Boolean = true
+    ): ControlWindow? {
         if (!hasOverlayPermission(context)) {
             LogBuffer.w(TAG, "Cannot attach control $role: Overlay permission missing")
             return null
@@ -63,7 +71,7 @@ object OverlayManager {
         if (existing != null && existing.isAttached()) {
             return existing
         }
-        val control = ControlWindow(context, role, width, height, view, focusable)
+        val control = ControlWindow(context, role, width, height, view, focusable, touchable)
         control.attach()
         controls[role] = control
         return control

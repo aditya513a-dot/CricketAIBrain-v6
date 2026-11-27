@@ -28,6 +28,8 @@ class TrainingLog(private val baseDir: File) {
     private var currentSessionIdInternal: String? = null
     @Volatile
     private var currentFile: File? = null
+    @Volatile
+    private var feedbackWriter: BufferedWriter? = null
 
     data class MeterInfo(
         val color: Int,      // ARGB packed int
@@ -41,6 +43,21 @@ class TrainingLog(private val baseDir: File) {
         val y: Int,
         val meter: MeterInfo,
         val state: FloatArray,   // 16 features from FeatureExtractor
+        val sessionId: String
+    )
+
+    /**
+     * One manual outcome label from the REC reward pad (Step 8d).
+     * Stored in a separate JSONL file so the sample stream keeps its shape.
+     */
+    data class FeedbackSample(
+        val ts: Long,
+        val shot: Int,
+        val runs: Int,
+        val wicket: Boolean,
+        val timingErrorMs: Int,
+        val x: Int,
+        val y: Int,
         val sessionId: String
     )
 
@@ -60,6 +77,14 @@ class TrainingLog(private val baseDir: File) {
             currentWriter = BufferedWriter(FileWriter(file, false))
             currentSessionIdInternal = sessionId
             currentFile = file
+            // Feedback has its own file so parsers of the sample stream stay simple.
+            try {
+                val feedback = File(dir, "training_feedback_$sessionId.jsonl")
+                feedbackWriter = BufferedWriter(FileWriter(feedback, false))
+            } catch (e: Exception) {
+                feedbackWriter = null
+                LogBuffer.w(TAG, "Could not open feedback log for $sessionId")
+            }
             LogBuffer.i(TAG, "Started training session $sessionId -> ${file.name}")
         } catch (e: Exception) {
             LogBuffer.e(TAG, "Failed to open training log file", e)
@@ -106,6 +131,82 @@ class TrainingLog(private val baseDir: File) {
                 LogBuffer.e(TAG, "Failed to write training sample", e)
             }
         }
+    }
+
+    /**
+     * Appends one manual reward label (runs/wicket) for the current session.
+     * Invalid shots or runs outside 0..6 are dropped, never clamped into fake
+     * data. Runs on the UI thread, so the writer is guarded by its own lock.
+     */
+    fun logFeedback(feedback: FeedbackSample) {
+        val writer = feedbackWriter ?: return
+        val sessionId = currentSessionIdInternal ?: return
+        if (feedback.sessionId != sessionId) {
+            LogBuffer.w(TAG, "Feedback sessionId mismatch, dropping")
+            return
+        }
+        if (feedback.shot !in 2..9) {
+            LogBuffer.w(TAG, "Feedback for invalid shot ${feedback.shot} dropped")
+            return
+        }
+        if (feedback.runs !in 0..MAX_FEEDBACK_RUNS) {
+            LogBuffer.w(TAG, "Feedback runs ${feedback.runs} out of range, dropped")
+            return
+        }
+        synchronized(writer) {
+            try {
+                val json = JSONObject()
+                json.put("ts", feedback.ts)
+                json.put("shot", feedback.shot)
+                json.put("runs", feedback.runs)
+                json.put("wicket", feedback.wicket)
+                json.put("timingErrorMs", feedback.timingErrorMs)
+                json.put("x", feedback.x)
+                json.put("y", feedback.y)
+                json.put("sessionId", sessionId)
+                writer.write(json.toString())
+                writer.newLine()
+                writer.flush()
+            } catch (e: Exception) {
+                LogBuffer.e(TAG, "Failed to write feedback sample", e)
+            }
+        }
+    }
+
+    /** Reads the manual reward labels of one session (empty when none exist). */
+    fun getAllFeedback(sessionId: String): List<FeedbackSample> {
+        val file = File(File(baseDir, "training"), "training_feedback_$sessionId.jsonl")
+        if (!file.isFile) return emptyList()
+        val out = mutableListOf<FeedbackSample>()
+        var reader: BufferedReader? = null
+        try {
+            reader = BufferedReader(FileReader(file))
+            var line: String?
+            while (reader.readLine().also { line = it } != null) {
+                try {
+                    val json = JSONObject(line)
+                    out.add(
+                        FeedbackSample(
+                            ts = json.getLong("ts"),
+                            shot = json.getInt("shot"),
+                            runs = json.getInt("runs"),
+                            wicket = json.getBoolean("wicket"),
+                            timingErrorMs = json.getInt("timingErrorMs"),
+                            x = json.getInt("x"),
+                            y = json.getInt("y"),
+                            sessionId = json.getString("sessionId")
+                        )
+                    )
+                } catch (e: Exception) {
+                    LogBuffer.w(TAG, "Skipping malformed feedback line in ${file.name}: ${e.message}")
+                }
+            }
+        } catch (e: Exception) {
+            LogBuffer.e(TAG, "Failed to read feedback log ${file.name}", e)
+        } finally {
+            reader?.close()
+        }
+        return out
     }
 
     /** Ends the current session and closes the file. */
@@ -179,6 +280,14 @@ class TrainingLog(private val baseDir: File) {
         currentSessionIdInternal = null
         currentFile = null
         writer?.close()
+
+        val feedback = feedbackWriter
+        feedbackWriter = null
+        try {
+            feedback?.close()
+        } catch (e: Exception) {
+            LogBuffer.w(TAG, "Failed to close feedback log", e)
+        }
     }
 
     /** Returns the current session ID, or null if no session is active. */
@@ -186,6 +295,9 @@ class TrainingLog(private val baseDir: File) {
         get() = currentSessionIdInternal
 
     companion object {
+        /** Highest outcome accepted from the manual reward pad (a six). */
+        const val MAX_FEEDBACK_RUNS = 6
+
         /** Key for prefs to remember last session (optional). */
         const val PREFS_LAST_SESSION = "last_training_session"
     }

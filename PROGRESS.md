@@ -38,6 +38,33 @@ Updated: 2026-11-27
   - Tests: 61 new JVM cases (FrameBus 7, FeatureExtractor 9, GameState 10,
     RewardDetector 19, ShotPlanner 8, AgentCycle 8) → 120 total.
   - CI: PASS — run 45953258258, commit 3b5e77b.
+- Step 8d/8e: IMPLEMENTED, awaiting CI (RecPad reward pad + PLAY menu wiring).
+  - `agent/PlayMode.kt` — pure PLAY menu matrix (START/PAUSE/RESUME/STOP/BLOCKED),
+    `TickStateResolver` so PAUSED stays an active session (no new safety snapshot
+    on resume) and a stale Volume-Down flag still freezes gestures.
+  - `agent/RewardPad.kt` — pure reward-pad model: arm a shot, submit 0/1/2/3/4/6/W,
+    clamp runs, reject stray taps, monotonic feedback ids.
+  - `agent/RecSampler.kt` — real 16-feature REC samples from FrameBus + feature
+    extractor (replaces placeholder zero state).
+  - `brain/ImitationBootstrap.kt` — filtered supervised bootstrap after REC.
+  - `brain/TrainingLog.kt` — separate feedback JSONL + read-back + validation.
+  - `overlay/RecPadController.kt` — bounded REWARD_PAD window, ARMED/result flow,
+    R3 windows for AIM + A/B/X/Y + reward pad.
+  - `overlay/ModeController.kt` — REC/PLAY start-stop wiring, visual layer +
+    status chip, Volume-Down pause sync, imitation on IO executor.
+  - `overlay/RadialMenuController.kt` + `RadialMenuModel.kt` — dynamic menu labels
+    (PLAY/PAUSE/RESUME/STOP REC/STOP PLAY) and action routing.
+  - `overlay/StatusChipController.kt` + `StatusChipModel.kt` — non-touchable chip.
+  - `overlay/OverlayWindowSpec.kt` / `ControlWindow.kt` — REWARD_PAD role and a
+    not-touchable control option for the status chip. Also fixed a pre-existing
+    CAL crash: `ControlWindow` routes the CAL role through `calScreen()` instead
+    of the bounded control factory (which rejects full-screen roles).
+  - `agent/AgentRuntime.kt` — tick state from PlayMode, persist active model on
+    stop (keeps the live coached strategy), live status refresh on reward.
+  - Tests: PlayMode, RewardPad, RecSampler, ImitationBootstrap, RadialMenuModel,
+    StatusChipModel, PlaySessionSafety (snapshot-before-RL), TrainingLog feedback,
+    OverlayWindowSpec REWARD_PAD/status chip. Expected +50 cases.
+  - CI: pending (owner to push).
 - Step 8b/8c: DONE (AgentLoop orchestrator, FrameBus, PauseSync).
   - `core/AppState.kt` — process-wide `AppState.shared` singleton (+ test reset hook);
     CAL and radial-menu controllers now share it.

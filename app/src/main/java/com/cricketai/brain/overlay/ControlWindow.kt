@@ -18,13 +18,26 @@ class ControlWindow(
     initialWidth: Int,
     initialHeight: Int,
     private val view: View,
-    initialFocusable: Boolean = false
+    initialFocusable: Boolean = false,
+    initialTouchable: Boolean = true
 ) {
     private val TAG = "ControlWindow_${role.name}"
     private val attached = AtomicBoolean(false)
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-    private val spec = OverlayWindowSpec.controlWindow(role, initialWidth, initialHeight, initialFocusable)
+    private val spec = if (role == WindowRole.CALIBRATION_SCREEN) {
+        // R1: the CAL screen is the single full-screen touchable window allowed,
+        // and attachCalibrationScreen() only constructs it in CALIBRATING mode.
+        OverlayWindowSpec.calScreen(initialWidth, initialHeight, isCalMode = true)
+    } else {
+        OverlayWindowSpec.controlWindow(
+            role,
+            initialWidth,
+            initialHeight,
+            initialFocusable,
+            initialTouchable
+        )
+    }
 
     val layoutParams: WindowManager.LayoutParams = WindowManager.LayoutParams(
         spec.width,

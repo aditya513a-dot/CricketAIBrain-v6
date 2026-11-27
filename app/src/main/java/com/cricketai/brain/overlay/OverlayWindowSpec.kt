@@ -24,6 +24,7 @@ enum class WindowRole {
     BUTTON_B,
     BUTTON_X,
     BUTTON_Y,
+    REWARD_PAD,
     COACH_KEY_DIALOG,
     STATUS_CHIP
 }
@@ -78,7 +79,8 @@ object OverlayWindowSpec {
             }
             WindowRole.BUBBLE, WindowRole.RADIAL_MENU, WindowRole.AIM_PAD,
             WindowRole.BUTTON_A, WindowRole.BUTTON_B, WindowRole.BUTTON_X,
-            WindowRole.BUTTON_Y, WindowRole.COACH_KEY_DIALOG, WindowRole.STATUS_CHIP -> {
+            WindowRole.BUTTON_Y, WindowRole.REWARD_PAD, WindowRole.COACH_KEY_DIALOG,
+            WindowRole.STATUS_CHIP -> {
                 return width > 0 && height > 0
             }
         }
@@ -113,7 +115,13 @@ object OverlayWindowSpec {
         return spec
     }
 
-    fun controlWindow(role: WindowRole, widthPx: Int, heightPx: Int, focusable: Boolean = false): OverlaySpec {
+    fun controlWindow(
+        role: WindowRole,
+        widthPx: Int,
+        heightPx: Int,
+        focusable: Boolean = false,
+        touchable: Boolean = true
+    ): OverlaySpec {
         require(role != WindowRole.VISUAL_LAYER && role != WindowRole.CALIBRATION_SCREEN) {
             useControlWindowForControlsOnly(role)
         }
@@ -122,6 +130,10 @@ object OverlayWindowSpec {
         var flags = OverlayWindowSpecConstants.FLAG_LAYOUT_IN_SCREEN
         if (!focusable) {
             flags = flags or OverlayWindowSpecConstants.FLAG_NOT_FOCUSABLE
+        }
+        // Status-style controls are visual only: never steal a touch from the game.
+        if (!touchable) {
+            flags = flags or OverlayWindowSpecConstants.FLAG_NOT_TOUCHABLE
         }
 
         val spec = OverlaySpec(

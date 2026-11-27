@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.cricketai.brain.core.AppState
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.core.SecureKeyStore
 
@@ -39,8 +40,9 @@ object RadialMenuController {
         if (menuControl != null && menuControl!!.isAttached()) return
         val appContext = context.applicationContext ?: context
         val density = appContext.resources.displayMetrics.density
-        val widthPx = (240 * density).toInt()
-        val heightPx = (320 * density).toInt()
+        val entries = RadialMenuModel.entries(AppState.shared.current())
+        val widthPx = (260 * density).toInt()
+        val heightPx = ((76 + entries.size * 50) * density).toInt()
 
         val layout = LinearLayout(appContext).apply {
             orientation = LinearLayout.VERTICAL
@@ -75,34 +77,10 @@ object RadialMenuController {
             layout.addView(btn, params)
         }
 
-        addMenuButton("CAL (Calibration)") {
-            dismiss()
-            LogBuffer.i(TAG, "Menu action: CAL clicked")
-            CalibrateController.start(appContext)
-        }
-
-        addMenuButton("REC (Record & Learn)") {
-            dismiss()
-            LogBuffer.i(TAG, "Menu action: REC clicked")
-            // REC mode handling
-        }
-
-        addMenuButton("PLAY / PAUSE") {
-            dismiss()
-            LogBuffer.i(TAG, "Menu action: PLAY/PAUSE clicked")
-            // PLAY/PAUSE toggle via AccessibilityService / AppState
-        }
-
-        addMenuButton("Coach Key") {
-            dismiss()
-            showCoachKeyDialog(appContext)
-        }
-
-        addMenuButton("EXIT") {
-            dismiss()
-            LogBuffer.i(TAG, "Menu action: EXIT clicked")
-            BubbleController.dismiss()
-            OverlayManager.detachAll()
+        for (entry in entries) {
+            addMenuButton(entry.label) {
+                handleAction(entry.action, appContext)
+            }
         }
 
         val control = OverlayManager.attachControl(
@@ -121,6 +99,41 @@ object RadialMenuController {
     fun dismiss() {
         OverlayManager.detachControl(WindowRole.RADIAL_MENU)
         menuControl = null
+    }
+
+    /** Executes one resolved menu entry; every branch leaves the menu closed. */
+    private fun handleAction(action: RadialMenuAction, context: Context) {
+        dismiss()
+        when (action) {
+            RadialMenuAction.CALIBRATE -> {
+                LogBuffer.i(TAG, "Menu action: CAL clicked")
+                CalibrateController.start(context)
+            }
+
+            RadialMenuAction.TOGGLE_REC -> {
+                LogBuffer.i(TAG, "Menu action: REC toggle")
+                ModeController.toggleRec(context)
+            }
+
+            RadialMenuAction.TOGGLE_PLAY -> {
+                LogBuffer.i(TAG, "Menu action: PLAY toggle")
+                ModeController.togglePlay(context)
+            }
+
+            RadialMenuAction.STOP_PLAY -> {
+                LogBuffer.i(TAG, "Menu action: STOP PLAY")
+                ModeController.stopPlay(context)
+            }
+
+            RadialMenuAction.COACH_KEY -> showCoachKeyDialog(context)
+
+            RadialMenuAction.EXIT -> {
+                LogBuffer.i(TAG, "Menu action: EXIT clicked")
+                ModeController.exitAll(context)
+                BubbleController.dismiss()
+                OverlayManager.detachAll()
+            }
+        }
     }
 
     @Synchronized

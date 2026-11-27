@@ -7,40 +7,63 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
+import com.cricketai.brain.agent.FrameBus
+import com.cricketai.brain.agent.GameFrame
+import com.cricketai.brain.agent.GameState
+import com.cricketai.brain.agent.ManualReward
+import com.cricketai.brain.agent.MeterTiming
+import com.cricketai.brain.agent.RecSampler
+import com.cricketai.brain.agent.RewardPadModel
+import com.cricketai.brain.brain.FeatureExtractor
 import com.cricketai.brain.brain.TrainingLog
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.vision.CalibrationData
 import com.cricketai.brain.vision.CalRect
 
 /**
- * RecPadController: manages the 5 small touchable REC-mode control windows (R3).
+ * RecPadController: manages the 6 small touchable REC-mode control windows (R3).
  *   - AIM_PAD: exactly the calibrated aimRegion rect
  *   - BUTTON_A (shot 2 defend), BUTTON_B (shot 3 straight), BUTTON_X (shot 4 off), BUTTON_Y (shot 5 leg)
+ *   - REWARD_PAD: runs/wicket labels for the shot that was just recorded (Step 8d)
  * Each is a separate bounded ControlWindow; touches outside reach the game.
  * No full-screen overlay — strict R3 compliance.
+ *
+ * Flow: owner taps a shot button -> a real FeatureExtractor sample is written to
+ * TrainingLog and the reward pad arms that shot -> owner taps 0/1/2/3/4/6 or W ->
+ * a FeedbackSample is written. A result tap without an armed shot is ignored.
  */
 class RecPadController(
     private val context: Context,
-    private val trainingLog: TrainingLog
+    private val trainingLog: TrainingLog,
+    private val sampler: RecSampler = RecSampler(),
+    private val frameProvider: () -> GameFrame? = { FrameBus.latest() },
+    private val snapshotProvider: () -> GameState.Snapshot = { RecSampler.EMPTY_SNAPSHOT },
+    private val onFeedback: ((ManualReward) -> Unit)? = null
 ) {
 
     private val TAG = "RecPadController"
 
-    // The five control windows (created on attach, removed on detach)
+    // The five shot-control windows (created on attach, removed on detach)
     private var aimPadWindow: ControlWindow? = null
     private var buttonAWindow: ControlWindow? = null
     private var buttonBWindow: ControlWindow? = null
     private var buttonXWindow: ControlWindow? = null
     private var buttonYWindow: ControlWindow? = null
 
+    // Step 8d: manual result pad
+    private var rewardPadWindow: ControlWindow? = null
+    private var rewardStatus: TextView? = null
+    private val rewardPad = RewardPadModel()
+
     // Calibration data for bounds
     private var calibrationData: CalibrationData? = null
 
-    // Touch listeners for each button
     private val aimTouchListener = View.OnTouchListener { v, event ->
-        handleTouch(v, event, shotCode = -1) // AIM pad doesn't log a shot, just visual
+        handleTouch(v, event, shotCode = -1) // AIM pad is visual only; no sample
         true
     }
 
@@ -65,8 +88,8 @@ class RecPadController(
     }
 
     /**
-     * Attaches all 5 REC control windows using the calibrated regions.
-     * Call when entering REC mode.
+     * Attaches the REC controls using the calibrated regions.
+     * Call when entering REC mode, after [TrainingLog.startSession].
      */
     fun attach(calibrationData: CalibrationData) {
         if (this.calibrationData != null) {
@@ -100,7 +123,6 @@ class RecPadController(
             btnAView,
             focusable = false
         )
-        // Position: left side, above bottom
         val aX = dpToPx(16)
         val aY = calibrationData.screenHeight - buttonSize - dpToPx(16)
         buttonAWindow?.updatePosition(aX, aY)
@@ -151,76 +173,218 @@ class RecPadController(
         buttonYWindow?.updatePosition(yX, yY)
         btnYView.setOnTouchListener(buttonYTouchListener)
 
-        LogBuffer.i(TAG, "Attached 5 REC control windows (R3 compliant)")
+        // 6) REWARD_PAD (Step 8d) — bounded strip under the calibrated score region
+        attachRewardPad(calibrationData)
+
+        LogBuffer.i(TAG, "Attached 6 REC control windows (R3 compliant)")
     }
 
-    /** Detaches all 5 REC control windows. Call when exiting REC mode. */
+    /** Detaches every REC control window. Call when exiting REC mode. */
     fun detach() {
         OverlayManager.detachControl(WindowRole.AIM_PAD)
         OverlayManager.detachControl(WindowRole.BUTTON_A)
         OverlayManager.detachControl(WindowRole.BUTTON_B)
         OverlayManager.detachControl(WindowRole.BUTTON_X)
         OverlayManager.detachControl(WindowRole.BUTTON_Y)
+        OverlayManager.detachControl(WindowRole.REWARD_PAD)
 
         aimPadWindow = null
         buttonAWindow = null
         buttonBWindow = null
         buttonXWindow = null
         buttonYWindow = null
+        rewardPadWindow = null
+        rewardStatus = null
+        rewardPad.reset()
+        sampler.reset()
         calibrationData = null
 
         LogBuffer.i(TAG, "Detached all REC control windows")
     }
 
     /** Returns true if REC windows are currently attached. */
-    fun isAttached(): Boolean = aimPadWindow?.isAttached() == true
+    fun isAttached(): Boolean =
+        aimPadWindow?.isAttached() == true || rewardPadWindow?.isAttached() == true
+
+    /** True while a shot is waiting for its manual result. */
+    fun isRewardArmed(): Boolean = rewardPad.isArmed()
 
     // ──────────────────────────────────────────────────────────────────
     // Touch handling + training log
 
     private fun handleTouch(view: View, event: MotionEvent, shotCode: Int) {
-        if (event.action != MotionEvent.ACTION_DOWN && event.action != MotionEvent.ACTION_UP) {
-            return
-        }
-        if (event.action == MotionEvent.ACTION_UP) {
-            // Log the shot on release (ACTION_UP)
-            if (shotCode >= 2) {
-                logTrainingSample(view, shotCode, event)
-            }
-        }
+        if (event.action != MotionEvent.ACTION_UP) return
+        if (shotCode < 2) return
+        logTrainingSample(view, shotCode, event)
     }
 
     private fun logTrainingSample(view: View, shotCode: Int, event: MotionEvent) {
         val cal = calibrationData ?: return
-        // Screen coordinates of the touch
         val x = (view.getX() + event.getX()).toInt()
         val y = (view.getY() + event.getY()).toInt()
-
-        // Meter info (placeholder — real meter reading comes from VisionEngine)
-        val meter = TrainingLog.MeterInfo(
-            color = Color.GREEN, // 0xFF00FF00
-            position = 0.5f      // normalized 0..1
-        )
-
-        // State vector (16 features) — placeholder zeros for now
-        // Real FeatureExtractor will fill this during REC
-        val state = FloatArray(16)
-
         val sessionId = trainingLog.currentSessionId ?: "unknown"
-        val sample = TrainingLog.TrainingSample(
-            ts = System.currentTimeMillis(),
+
+        val sample = sampler.sample(
             shot = shotCode,
             x = x,
             y = y,
-            meter = meter,
-            state = state,
+            frame = frameProvider(),
+            calibration = cal,
+            snapshot = snapshotProvider(),
             sessionId = sessionId
         )
+        if (sample == null) {
+            LogBuffer.w(TAG, "Ignored touch for invalid shot $shotCode")
+            return
+        }
         trainingLog.logSample(sample)
+
+        val timing = MeterTiming.errorMs(sample.state[FeatureExtractor.F_METER_POSITION])
+        rewardPad.arm(shotCode, timing, x, y, sessionId)
+        setRewardStatus("${shotLabel(shotCode)} armed -> tap result")
+    }
+
+    private fun submitReward(runs: Int, wicket: Boolean) {
+        val reward = rewardPad.submit(runs, wicket)
+        if (reward == null) {
+            setRewardStatus("No shot armed - tap A/B/X/Y first")
+            LogBuffer.w(TAG, "Manual result ignored: no shot armed")
+            return
+        }
+        val sessionId = reward.sessionId ?: trainingLog.currentSessionId ?: "unknown"
+        trainingLog.logFeedback(
+            TrainingLog.FeedbackSample(
+                ts = System.currentTimeMillis(),
+                shot = reward.shot,
+                runs = reward.runs,
+                wicket = reward.wicket,
+                timingErrorMs = reward.timingErrorMs,
+                x = reward.x,
+                y = reward.y,
+                sessionId = sessionId
+            )
+        )
+        onFeedback?.invoke(reward)
+        setRewardStatus("${shotLabel(reward.shot)} -> ${reward.label}")
+        LogBuffer.i(TAG, "Manual feedback: shot=${reward.shot} runs=${reward.runs} wicket=${reward.wicket}")
+    }
+
+    private fun skipReward() {
+        val hadPending = rewardPad.skip()
+        setRewardStatus(if (hadPending) "Skipped" else "Nothing to skip")
+    }
+
+    private fun setRewardStatus(text: String) {
+        rewardStatus?.text = text
+    }
+
+    private fun shotLabel(shot: Int): String = when (shot) {
+        2 -> "A"
+        3 -> "B"
+        4 -> "X"
+        5 -> "Y"
+        else -> shot.toString()
     }
 
     // ──────────────────────────────────────────────────────────────────
     // View factories
+
+    private fun attachRewardPad(cal: CalibrationData) {
+        val density = context.resources.displayMetrics.density
+        val widthPx = minOf((360 * density).toInt(), cal.screenWidth - dpToPx(32))
+            .coerceAtLeast((240 * density).toInt())
+        val heightPx = (108 * density).toInt()
+
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#DD101820"))
+            setPadding(dpToPx(8), dpToPx(6), dpToPx(8), dpToPx(6))
+        }
+
+        val status = TextView(context).apply {
+            text = "REC: tap a shot, then the result"
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dpToPx(4))
+        }
+        rewardStatus = status
+        container.addView(
+            status,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val runsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        for (runs in intArrayOf(0, 1, 2, 3, 4, 6)) {
+            addPadButton(runsRow, runs.toString(), Color.parseColor("#37474F")) {
+                submitReward(runs, wicket = false)
+            }
+        }
+        container.addView(
+            runsRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(34)
+            )
+        )
+
+        val actionRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dpToPx(4), 0, 0)
+        }
+        addPadButton(actionRow, "WICKET", Color.parseColor("#C62828")) {
+            submitReward(0, wicket = true)
+        }
+        addPadButton(actionRow, "SKIP", Color.parseColor("#546E7A")) {
+            skipReward()
+        }
+        container.addView(
+            actionRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(34)
+            )
+        )
+
+        val control = OverlayManager.attachControl(
+            context,
+            WindowRole.REWARD_PAD,
+            widthPx,
+            heightPx,
+            container,
+            focusable = false
+        )
+        rewardPadWindow = control
+        val x = ((cal.screenWidth - widthPx) / 2).coerceAtLeast(0)
+        val y = if (cal.scoreRegion.bottom > 0) {
+            (cal.scoreRegion.bottom + dpToPx(12)).coerceAtMost(cal.screenHeight - heightPx)
+        } else {
+            dpToPx(16)
+        }
+        control?.updatePosition(x, y)
+        LogBuffer.i(TAG, "Reward pad attached (R3 bounded ${widthPx}x$heightPx)")
+    }
+
+    private fun addPadButton(row: LinearLayout, label: String, color: Int, onClick: () -> Unit) {
+        val button = Button(context).apply {
+            text = label
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(color)
+            minHeight = 0
+            minWidth = 0
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { onClick() }
+        }
+        val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            .apply { setMargins(dpToPx(2), 0, dpToPx(2), 0) }
+        row.addView(button, params)
+    }
 
     private fun createAimPadView(rect: CalRect): View {
         val view = FrameLayout(context)
@@ -228,10 +392,7 @@ class RecPadController(
             rect.right - rect.left,
             rect.bottom - rect.top
         )
-        // Semi-transparent border to visualize the AIM region
         view.setBackgroundResource(android.R.color.transparent)
-        // Add a simple border drawable programmatically
-        view.setOnTouchListener(aimTouchListener)
         return view
     }
 
@@ -243,7 +404,6 @@ class RecPadController(
         btn.gravity = Gravity.CENTER
         btn.setBackgroundColor(color)
         btn.setPadding(dpToPx(8), dpToPx(8), dpToPx(8), dpToPx(8))
-        // Round corners (API 21+)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
             btn.outlineProvider = ViewOutlineProvider.BACKGROUND
         }

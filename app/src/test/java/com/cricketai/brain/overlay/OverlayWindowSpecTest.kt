@@ -77,4 +77,48 @@ class OverlayWindowSpecTest {
         // Focusable means FLAG_NOT_FOCUSABLE is NOT set
         assertFalse((spec.flags and OverlayWindowSpecConstants.FLAG_NOT_FOCUSABLE) != 0)
     }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Step 8d/8e additions
+
+    @Test
+    fun rewardPadIsABoundedTouchableControl() {
+        val spec = OverlayWindowSpec.controlWindow(WindowRole.REWARD_PAD, 320, 108, focusable = false)
+
+        assertEquals(WindowRole.REWARD_PAD, spec.role)
+        assertTrue(OverlayWindowSpec.validateR3(WindowRole.REWARD_PAD, 320, 108))
+        assertFalse(OverlayWindowSpec.validateR3(WindowRole.REWARD_PAD, 0, 108))
+        assertFalse((spec.flags and OverlayWindowSpecConstants.FLAG_NOT_TOUCHABLE) != 0)
+    }
+
+    @Test
+    fun statusChipControlIsNeverTouchable() {
+        val spec = OverlayWindowSpec.controlWindow(
+            WindowRole.STATUS_CHIP,
+            236,
+            40,
+            focusable = false,
+            touchable = false
+        )
+
+        assertTrue((spec.flags and OverlayWindowSpecConstants.FLAG_NOT_TOUCHABLE) != 0)
+        assertTrue((spec.flags and OverlayWindowSpecConstants.FLAG_NOT_FOCUSABLE) != 0)
+        assertTrue(OverlayWindowSpec.validateR2(WindowRole.VISUAL_LAYER, spec.flags or OverlayWindowSpecConstants.FLAG_NOT_TOUCHABLE))
+    }
+
+    @Test
+    fun statusChipFactoryMatchesTheNotTouchableControl() {
+        val fromFactory = OverlayWindowSpec.statusChip(236, 40)
+        val fromControl = OverlayWindowSpec.controlWindow(
+            WindowRole.STATUS_CHIP,
+            236,
+            40,
+            focusable = false,
+            touchable = false
+        )
+
+        assertEquals(fromFactory.flags, fromControl.flags)
+        assertEquals(fromFactory.width, fromControl.width)
+        assertEquals(fromFactory.height, fromControl.height)
+    }
 }
