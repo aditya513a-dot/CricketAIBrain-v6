@@ -38,7 +38,7 @@ Updated: 2026-11-27
   - Tests: 61 new JVM cases (FrameBus 7, FeatureExtractor 9, GameState 10,
     RewardDetector 19, ShotPlanner 8, AgentCycle 8) → 120 total.
   - CI: PASS — run 45953258258, commit 3b5e77b.
-- Step 8d/8e: IMPLEMENTED, awaiting CI (RecPad reward pad + PLAY menu wiring).
+- Step 8 (8a-8e): DONE (pure agent core + orchestrator + RecPad reward window + PLAY menu wiring).
   - `agent/PlayMode.kt` — pure PLAY menu matrix (START/PAUSE/RESUME/STOP/BLOCKED),
     `TickStateResolver` so PAUSED stays an active session (no new safety snapshot
     on resume) and a stale Volume-Down flag still freezes gestures.
@@ -64,7 +64,7 @@ Updated: 2026-11-27
   - Tests: PlayMode, RewardPad, RecSampler, ImitationBootstrap, RadialMenuModel,
     StatusChipModel, PlaySessionSafety (snapshot-before-RL), TrainingLog feedback,
     OverlayWindowSpec REWARD_PAD/status chip. Expected +50 cases.
-  - CI: pending (owner to push).
+  - CI: PASS — run 46044981147, commit 2883379.
 - Step 8b/8c: DONE (AgentLoop orchestrator, FrameBus, PauseSync).
   - `core/AppState.kt` — process-wide `AppState.shared` singleton (+ test reset hook);
     CAL and radial-menu controllers now share it.
@@ -97,7 +97,6 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 ./gradlew assembleDebug and ./gradlew testDebugUnitTest.
 
 ## Next
-- Step 8d/8e (RecPad reward window, PLAY menu wiring) as agreed.
 - Step 9: CoachAgent, CoachExecutor, PromptBuilder, StrategyConfig wiring, res files.
 
 ## Rule from now on
