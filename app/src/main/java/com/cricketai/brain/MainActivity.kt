@@ -1,27 +1,34 @@
 package com.cricketai.brain
 
 import android.app.Activity
-import android.graphics.Color
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.widget.TextView
+import android.provider.Settings
+import com.cricketai.brain.core.LogBuffer
 
 /**
- * Step 1 placeholder entry point. Step 9 replaces this with the real
- * permission-check / bubble-start / finish flow.
+ * One-shot entry point: verify the overlay permission, deep-link to settings if
+ * it is missing, otherwise hand off to the accessibility-driven bubble and finish.
  */
 class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val label = TextView(this).apply {
-            text = getString(R.string.app_name)
-            setTextColor(Color.WHITE)
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(18, 24, 38))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            LogBuffer.w(TAG, "overlay permission missing; deep-linking to settings")
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
         }
-        setContentView(label)
+        finish()
+    }
+
+    companion object {
+        private const val TAG = "MainActivity"
     }
 }

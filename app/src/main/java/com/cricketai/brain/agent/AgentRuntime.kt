@@ -8,6 +8,10 @@ import com.cricketai.brain.accessibility.HumanTouchAccessibilityService
 import com.cricketai.brain.brain.ModelStore
 import com.cricketai.brain.brain.ReflexBrain
 import com.cricketai.brain.brain.StrategyConfig
+import com.cricketai.brain.coach.CoachAgent
+import com.cricketai.brain.coach.CoachExecutor
+import com.cricketai.brain.coach.OkHttpTransport
+import com.cricketai.brain.core.SecureKeyStore
 import com.cricketai.brain.core.AppState
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.core.Prefs
@@ -100,6 +104,9 @@ class AgentLoop(
     private var strategy: StrategyConfig? = null
 
     @Volatile
+    private var coachExecutor: CoachExecutor? = null
+
+    @Volatile
     private var matchState: GameState? = null
 
     @Volatile
@@ -158,6 +165,7 @@ class AgentLoop(
         store?.shutdown()
         store = null
         engine = null
+        coachExecutor = null
         brain = null
         strategy = null
         matchState = null
@@ -201,6 +209,7 @@ class AgentLoop(
             }
             result.overCompleted?.let {
                 LogBuffer.i(TAG, "over complete: ${it.score}/${it.wickets} in ${it.overs}")
+                coachExecutor?.requestOver(it)
             }
         } catch (t: Throwable) {
             // A broken tick must never kill the agent thread.
@@ -253,6 +262,17 @@ class AgentLoop(
         matchState = stateRef
         calibration = CalibrationData.fromPrefs(Prefs.fromContext(appContext))
         calibrationDirty = false
+
+        val secureStore = SecureKeyStore(appContext)
+        coachExecutor = CoachExecutor(
+            agent = CoachAgent(
+                transport = OkHttpTransport(),
+                keyProvider = { secureStore.getCoachKey() }
+            ),
+            strategy = strategyRef,
+            store = storeRef,
+            brain = brainRef
+        )
 
         return AgentEngine(brainRef, stateRef, strategyRef).also { engine = it }
     }
