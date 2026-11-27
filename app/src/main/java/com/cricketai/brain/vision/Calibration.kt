@@ -28,7 +28,13 @@ data class CalibrationData(
     val screenHeight: Int,
     val aimRegion: CalRect,
     val scoreRegion: CalRect,
-    val wicketRegion: CalRect
+    val wicketRegion: CalRect,
+    /**
+     * Meter strip used by FeatureExtractor. An empty rect (0,0,0,0) means
+     * "derive it from the top band of [aimRegion]" so older calibration data
+     * keeps working.
+     */
+    val meterRegion: CalRect = CalRect(0, 0, 0, 0)
 ) {
     companion object Default {
         val DEFAULT = CalibrationData(
