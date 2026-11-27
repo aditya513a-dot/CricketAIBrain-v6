@@ -20,6 +20,24 @@ Updated: 2026-11-27
   - Tests run without any Android Context: File baseDir constructors, real org.json
     on the unit-test classpath, ModelStore.awaitIdle() for deterministic IO.
   - CI: PASS — run 45888622425, commit cb0fb8d.
+- Step 8a: DONE (pure agent core, no Android imports).
+  - `agent/FrameBus.kt` — `GameFrame` + single-slot FrameBus (vision → agent bridge,
+    rowStride-safe pixel reads).
+  - `brain/FeatureExtractor.kt` — 16-feature state vector (meter position/RGB, ball
+    x/y/dx/dy, last shot/runs/wicket, score, wickets, overs, run rate, balls since wicket).
+  - `agent/GameState.kt` — over tracking, last-6 ring buffer, wicket counters,
+    `Prefs` persistence, monotonic `ballId` duplicate guard.
+  - `agent/RewardDetector.kt` — 2-frame score debounce, >7-run reject + log,
+    3-repeat baseline resync, backwards-score resync, 2-frame edge-triggered wicket,
+    reward = runs − 50×wicket ± timing bonus, `armDotBall()`.
+  - `agent/ShotPlanner.kt` — coach-biased ε-greedy selection, unbiased `rawProbs`
+    kept for RL, 4×2 shot grid, clamped `timing_offset_ms`.
+  - `agent/AgentLoop.kt` — pure `AgentCycle`/`AgentPhase`/`AgentStep` (one DECIDE per
+    ball, min gap, pause → CANCEL). Android orchestrator comes in 8c.
+  - `CalibrationData` gained a trailing `meterRegion` default (old callers unaffected).
+  - Tests: 61 new JVM cases (FrameBus 7, FeatureExtractor 9, GameState 10,
+    RewardDetector 19, ShotPlanner 8, AgentCycle 8) → 120 total.
+  - CI: PASS — run 45953258258, commit 3b5e77b.
 - Repo: aditya513a-dot/CricketAIBrain-v6 (private). Old public repo untouched.
 
 ## CI note (differs from AGENTS.md)
@@ -29,8 +47,11 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 ./gradlew assembleDebug and ./gradlew testDebugUnitTest.
 
 ## Next
-- Step 8: AgentLoop, GameState, RewardDetector (2-frame debounce + >7-run guard,
-  unit tests for both).
+- Step 8b/8c (fresh session): AppState.shared singleton wiring, `ModelStore`
+  `createSafetySnapshot` callback, VisionEngine → FrameBus publish, Android
+  `AgentLoop` orchestrator (HandlerThread + GestureSequencer), ScoreOcr deprecation.
+- Then Step 8d/8e (RecPad reward window, PLAY menu wiring) as agreed.
+- Step 9: CoachAgent, CoachExecutor, PromptBuilder, StrategyConfig wiring, res files.
 
 ## Rule from now on
 Every step: keep ./gradlew testDebugUnitTest in build_apk.yml, commit + push,
