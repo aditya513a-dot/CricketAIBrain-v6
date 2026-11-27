@@ -39,9 +39,7 @@ class StrategyConfig {
             // timing_offset_ms: -50..50, fallback 0
             val rawOffset = json.get("timing_offset_ms")
             val offsetVal = when (rawOffset) {
-                is Int -> rawOffset
-                is Long -> rawOffset.toInt()
-                is Double -> rawOffset.toInt()
+                is Number -> rawOffset.toInt()
                 else -> {
                     LogBuffer.w(TAG, "timing_offset_ms wrong type: ${rawOffset.javaClass}")
                     0
@@ -52,10 +50,7 @@ class StrategyConfig {
             // aggression: 0.0..1.0, fallback 0.5
             val rawAgg = json.get("aggression")
             val aggVal = when (rawAgg) {
-                is Double -> rawAgg
-                is Float -> rawAgg.toDouble()
-                is Int -> rawAgg.toDouble()
-                is Long -> rawAgg.toDouble()
+                is Number -> rawAgg.toDouble()
                 else -> {
                     LogBuffer.w(TAG, "aggression wrong type: ${rawAgg.javaClass}")
                     0.5
@@ -75,10 +70,7 @@ class StrategyConfig {
                 if (biasObj.has(key)) {
                     val raw = biasObj.get(key)
                     val w = when (raw) {
-                        is Double -> raw
-                        is Float -> raw.toDouble()
-                        is Int -> raw.toDouble()
-                        is Long -> raw.toDouble()
+                        is Number -> raw.toDouble()
                         else -> {
                             LogBuffer.w(TAG, "shot_bias[$key] wrong type")
                             1.0

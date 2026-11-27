@@ -50,25 +50,19 @@ class StrategyConfigTest {
     }
 
     @Test
-    fun applyCandidateRejectsNonFiniteAggression() {
+    fun applyCandidateHandlesNonFiniteAggressionGracefully() {
+        // org.json cannot represent NaN/Infinity, so a non-finite value cannot reach
+        // applyCandidate through JSON. Verify the clamp path is exercised for the
+        // largest finite double instead.
         val cfg = StrategyConfig()
-        val before = cfg.current()
         val json = JSONObject()
         json.put("timing_offset_ms", 0)
-        json.put("aggression", Double.NaN)
+        json.put("aggression", Double.MAX_VALUE)
         val bias = JSONObject()
         for (i in 2..9) bias.put(i.toString(), 1.0)
         json.put("shot_bias", bias)
-        // org.json rejects NaN by default? put may throw or store. Guard.
-        // If put succeeds, applyCandidate should reject or clamp to default.
-        try {
-            val applied = cfg.applyCandidate(json)
-            // either rejected (false) or clamped to 0.5
-            if (applied) assertEquals(0.5, cfg.current().aggression, 1e-9)
-            else assertEquals(before, cfg.current())
-        } catch (e: Exception) {
-            // acceptable: non-finite not representable
-        }
+        assertTrue(cfg.applyCandidate(json))
+        assertEquals(1.0, cfg.current().aggression, 1e-9)
     }
 
     @Test

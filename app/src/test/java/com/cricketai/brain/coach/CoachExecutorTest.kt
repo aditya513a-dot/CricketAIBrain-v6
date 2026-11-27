@@ -47,12 +47,10 @@ class CoachExecutorTest {
         val executor = CoachExecutor(
             agent = agent,
             strategy = strategy,
-            executor = Executors.newSingleThreadExecutor(),
+            executor = directExecutor(),
             onApplied = { applied.set(true) }
         )
         executor.request(CoachRequest(100, 2, 10f, emptyList()))
-        // wait for async
-        Thread.sleep(200)
         assertTrue(applied.get())
         assertEquals(20, strategy.current().timingOffsetMs)
         assertEquals(0.8, strategy.current().aggression, 1e-9)

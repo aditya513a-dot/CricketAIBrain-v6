@@ -59,7 +59,13 @@ class CoachAgentTest {
 
     @Test
     fun parseHandlesOpenAiEnvelope() {
-        val envelope = """{"choices":[{"message":{"content":"$validJson"}}]}"""
+        val content = JSONObject()
+        // build envelope programmatically to keep JSON valid
+        val inner = org.json.JSONObject(validJson)
+        val msg = org.json.JSONObject().put("content", inner.toString())
+        val choice = org.json.JSONObject().put("message", msg)
+        val choices = org.json.JSONArray().put(choice)
+        val envelope = org.json.JSONObject().put("choices", choices).toString()
         assertNotNull(CoachAgent.parse(envelope))
     }
 
@@ -77,7 +83,11 @@ class CoachAgentTest {
         val agent = CoachAgent(transport = object : CoachTransport {
             override fun post(url: String, body: String, headers: Map<String, String>, connectTimeoutMs: Int, readTimeoutMs: Int): String? = body
         }, keyProvider = { "secret-key" })
-        assertEquals(body, agent.fetch(CoachRequest(10, 1, 1f, emptyList())))
+        // transport returns the canned body regardless of request payload
+        val agent2 = CoachAgent(transport = object : CoachTransport {
+            override fun post(url: String, body: String, headers: Map<String, String>, connectTimeoutMs: Int, readTimeoutMs: Int): String? = "response-body"
+        }, keyProvider = { "secret-key" })
+        assertEquals(body, agent2.fetch(CoachRequest(10, 1, 1f, emptyList())))
     }
 
     @Test
