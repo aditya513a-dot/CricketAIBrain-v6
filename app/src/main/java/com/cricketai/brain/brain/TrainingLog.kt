@@ -286,7 +286,7 @@ class TrainingLog(private val baseDir: File) {
         try {
             feedback?.close()
         } catch (e: Exception) {
-            LogBuffer.w(TAG, "Failed to close feedback log", e)
+            LogBuffer.w(TAG, "Failed to close feedback log: ${e.message}")
         }
     }
 
