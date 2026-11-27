@@ -65,6 +65,18 @@ Updated: 2026-11-27
     StatusChipModel, PlaySessionSafety (snapshot-before-RL), TrainingLog feedback,
     OverlayWindowSpec REWARD_PAD/status chip. Expected +50 cases.
   - CI: PASS — run 46044981147, commit 2883379.
+- Step 9: DONE (CoachAgent, CoachExecutor, PromptBuilder, StrategyConfig wiring, overlay permission launch).
+  - `coach/CoachRequest.kt` — text-only payload (score, wickets, overs, last 6 balls).
+  - `coach/PromptBuilder.kt` — compact prompt, no image/pixel data.
+  - `coach/CoachAgent.kt` — transport abstraction, fence stripping, strict schema/type
+    verification, key read at call time (never logged), fail-safe null on any error.
+  - `coach/OkHttpTransport.kt` — production transport (3s connect, 5s read).
+  - `coach/CoachExecutor.kt` — single-flight, own single thread, apply + persist on success.
+  - `brain/StrategyConfig.kt` — number-type tolerant clamps (Number -> value).
+  - `MainActivity.kt` — overlay permission check + deep-link + finish.
+  - `agent/AgentRuntime.kt` — coach executor wired; requestOver fired on over completion.
+  - Tests: PromptBuilder, CoachAgent, CoachExecutor, StrategyConfig (clamps/schema).
+  - CI: PASS — run 46050408494.
 - Step 8b/8c: DONE (AgentLoop orchestrator, FrameBus, PauseSync).
   - `core/AppState.kt` — process-wide `AppState.shared` singleton (+ test reset hook);
     CAL and radial-menu controllers now share it.
@@ -97,7 +109,8 @@ accepts licenses, installs platforms;android-36 + build-tools;36.0.0, then runs
 ./gradlew assembleDebug and ./gradlew testDebugUnitTest.
 
 ## Next
-- Step 9: CoachAgent, CoachExecutor, PromptBuilder, StrategyConfig wiring, res files.
+- All build-order steps (1-9) complete. Ready for device testing (overlays, gestures,
+  projection, coach with a runtime-entered key).
 
 ## Rule from now on
 Every step: keep ./gradlew testDebugUnitTest in build_apk.yml, commit + push,
