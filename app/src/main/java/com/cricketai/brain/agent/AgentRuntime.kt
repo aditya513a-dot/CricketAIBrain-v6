@@ -185,13 +185,21 @@ class AgentLoop(
             // must not reset the session (or its snapshot / deferred RL queue).
             val tickState = TickStateResolver.resolve(state, sink.isPaused())
             val currentCalibration = calibration ?: CalibrationData.DEFAULT
+            val frame = FrameBus.latest()
+
+            // OCR the calibrated score/wicket regions on the agent thread. The
+            // feeder throttles itself, and unreadable regions are never fed, so a
+            // bad frame cannot fake a score spike.
+            if (tickState.playing && !tickState.paused && frame != null) {
+                core.observeFrame(frame, currentCalibration)
+            }
 
             val result = core.tick(
                 AgentTickInput(
                     nowMs = now,
                     playing = tickState.playing,
                     paused = tickState.paused,
-                    frame = FrameBus.latest(),
+                    frame = frame,
                     calibration = currentCalibration
                 )
             )

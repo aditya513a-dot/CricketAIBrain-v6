@@ -5,6 +5,7 @@ import com.cricketai.brain.brain.ReflexBrain
 import com.cricketai.brain.brain.StrategyConfig
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.vision.CalibrationData
+import com.cricketai.brain.vision.FrameOcrFeeder
 import java.util.ArrayDeque
 import java.util.Random
 
@@ -34,6 +35,12 @@ data class AgentTickResult(
     val gesture: GesturePlan? = null,
     val learnedReward: BallReward? = null,
     val overCompleted: OverCompleted? = null
+)
+
+/** One settled ball: its reward plus the over summary when it closed an over. */
+data class BallSettlement(
+    val reward: BallReward,
+    val overCompleted: OverCompleted?
 )
 
 /**
@@ -80,7 +87,9 @@ class AgentEngine(
     private val cycle: AgentCycle = AgentCycle(),
     private val random: Random = Random(0L),
     private val snapshotRetryMs: Long = SNAPSHOT_RETRY_MS,
-    private val maxDeferredUpdates: Int = MAX_DEFERRED_UPDATES
+    private val maxDeferredUpdates: Int = MAX_DEFERRED_UPDATES,
+    private val ocrFeeder: FrameOcrFeeder = FrameOcrFeeder(),
+    private val ballWindowMs: Long = BALL_WINDOW_MS
 ) {
 
     private class PendingShot(
@@ -102,6 +111,7 @@ class AgentEngine(
     private val deferred = ArrayDeque<DeferredUpdate>()
 
     private var pending: PendingShot? = null
+    private var lastShotAtMs = 0L
     private var wasPlaying = false
     private var safetyReady = false
     private var snapshotRequested = false
@@ -172,16 +182,8 @@ class AgentEngine(
         if (reward != null) {
             val owner = pending
             if (owner != null) {
-                if (safetyReady) {
-                    brain.policyGradientUpdate(owner.state, reward.shot, reward.reward)
-                    learned = reward
-                } else {
-                    defer(owner.state, reward.shot, reward.reward)
-                }
-                over = gameState.recordBall(
-                    BallOutcome(reward.shot, reward.runs, reward.wicket, owner.timingErrorMs),
-                    reward.ballId
-                )
+                if (safetyReady) learned = reward
+                over = applyReward(owner, reward) ?: over
             } else {
                 // A confirmed delta with no decision behind it is a resync, not a
                 // ball: keep the running score honest and never touch the weights.
@@ -190,6 +192,17 @@ class AgentEngine(
             }
             pending = null
             cycle.onOutcome()
+        }
+
+        // Ball window: a shot with no confirmed OCR delta (dot ball, slow read or a
+        // missed frame) is settled after [ballWindowMs]. Without this the cycle
+        // would stay in AWAITING_OUTCOME forever and only ever play one ball.
+        if (pending != null && input.nowMs - lastShotAtMs >= ballWindowMs) {
+            val settled = endOfBall(input.nowMs)
+            if (settled != null) {
+                if (safetyReady) learned = settled.reward
+                over = settled.overCompleted ?: over
+            }
         }
 
         val step = cycle.onTick(
@@ -211,6 +224,7 @@ class AgentEngine(
                     val decided = planner.decide(state, strategy.current(), input.calibration)
                     val timing = MeterTiming.errorMs(state[FeatureExtractor.F_METER_POSITION])
                     pending = PendingShot(state, decided.shot, timing)
+                    lastShotAtMs = input.nowMs
                     cycle.onDecisionMade(input.nowMs)
                     decision = decided
                     gesture = buildGesture(decided)
@@ -269,11 +283,82 @@ class AgentEngine(
     @Synchronized
     fun armDotBall() = rewardDetector.armDotBall()
 
+    /**
+     * Runs the calibrated score/wicket OCR on one frame and feeds whatever is
+     * readable into the reward detector.
+     *
+     * The [FrameOcrFeeder] owns the "every N frames" cadence and returns `null`
+     * for a slot it skipped or could not read; those nulls are never fed, so an
+     * unreadable region can never create a false score spike.
+     */
+    @Synchronized
+    fun observeFrame(
+        frame: GameFrame,
+        calibration: CalibrationData
+    ): FrameOcrFeeder.Observation {
+        val observation = ocrFeeder.observe(frame, calibration)
+        observation.score?.let { raw ->
+            when (val event = feedScore(raw)) {
+                // A new baseline / resync is a confirmed reading, not a ball: follow
+                // it in GameState so a stale persisted score cannot offset the next
+                // rewarded delta. (No reward is paid for either event.)
+                is ScoreEvent.Baseline -> gameState.applyConfirmedScore(event.total)
+                is ScoreEvent.Resynced -> gameState.applyConfirmedScore(event.total)
+                else -> Unit
+            }
+        }
+        observation.wicketVisible?.let { feedWicket(it) }
+        return observation
+    }
+
+    /**
+     * Settles the shot that is currently awaiting an outcome as a completed ball.
+     *
+     * Used by [tick] when the ball window expires without a confirmed OCR delta
+     * (dot ball / missed read). It arms a zero-run reward, applies it through the
+     * normal reward path (safety-snapshot gate included) and releases the cycle so
+     * the next delivery can be decided. Idempotent when no shot is in flight.
+     *
+     * @return the settled ball, or null when there was nothing to settle.
+     */
+    @Synchronized
+    fun endOfBall(nowMs: Long): BallSettlement? {
+        val owner = pending
+        if (owner == null) {
+            // Nothing in flight; make sure a stuck cycle cannot block the next ball.
+            cycle.onOutcome()
+            return null
+        }
+
+        rewardDetector.armDotBall()
+        val reward = rewardDetector.poll(owner.shot, owner.timingErrorMs)
+        pending = null
+        cycle.onOutcome()
+        if (reward == null) return null
+
+        LogBuffer.d(TAG, "ball ${reward.ballId} settled at ${nowMs}ms runs=${reward.runs}")
+        return BallSettlement(reward, applyReward(owner, reward))
+    }
+
+    /** Applies one confirmed reward: RL update (or deferred) + GameState bookkeeping. */
+    private fun applyReward(owner: PendingShot, reward: BallReward): OverCompleted? {
+        if (safetyReady) {
+            brain.policyGradientUpdate(owner.state, reward.shot, reward.reward)
+        } else {
+            defer(owner.state, reward.shot, reward.reward)
+        }
+        return gameState.recordBall(
+            BallOutcome(reward.shot, reward.runs, reward.wicket, owner.timingErrorMs),
+            reward.ballId
+        )
+    }
+
     /** Clears session state (EXIT / service destroy). Weights and GameState survive. */
     @Synchronized
     fun reset() {
         cycle.reset()
         pending = null
+        lastShotAtMs = 0L
         deferred.clear()
         wasPlaying = false
         safetyReady = false
@@ -281,6 +366,7 @@ class AgentEngine(
         snapshotRetryAtMs = 0L
         activeSnapshotToken = 0L
         extractor.reset()
+        ocrFeeder.reset()
         rewardDetector.reset(gameState.snapshot().score)
     }
 
@@ -288,12 +374,14 @@ class AgentEngine(
         sessionCount++
         cycle.reset()
         pending = null
+        lastShotAtMs = 0L
         deferred.clear()
         safetyReady = false
         snapshotRequested = false
         snapshotRetryAtMs = 0L
         activeSnapshotToken = 0L
         extractor.reset()
+        ocrFeeder.reset()
         // Never reward a score delta that happened before this session.
         rewardDetector.reset(gameState.snapshot().score)
         LogBuffer.i(TAG, "PLAY session $sessionCount started (safety snapshot required)")
@@ -326,6 +414,13 @@ class AgentEngine(
 
         const val MAX_DEFERRED_UPDATES = 8
         const val SNAPSHOT_RETRY_MS = 2000L
+
+        /**
+         * How long a dispatched shot waits for a confirmed OCR delta before it is
+         * settled as a dot ball. Long enough for the 2-read debounce (~500 ms) plus
+         * the game's own ball animation, short enough to keep the loop moving.
+         */
+        const val BALL_WINDOW_MS = 3000L
 
         const val AIM_TAP_MS = 40L
         const val AIM_GAP_MS = 30L
