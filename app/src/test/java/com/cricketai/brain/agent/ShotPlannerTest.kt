@@ -116,7 +116,7 @@ class ShotPlannerTest {
             scoreRegion = CalRect(0, 0, 10, 10),
             wicketRegion = CalRect(90, 190, 100, 200),
             buttonB = CalRect(30, 30, 40, 40),
-            aimStick = CalRect(90, 90, 91, 91)
+            aimStick = CalRect(90, 90, 90, 90)
         )
         val plannerCalibrated = ShotPlanner(ReflexBrain(null, 42L), calibrated, Random(7L), epsilon = 0.0)
         val decision = plannerCalibrated.decideDelivery(state(), StrategyConfig.Strategy(aggression = 0.9))
