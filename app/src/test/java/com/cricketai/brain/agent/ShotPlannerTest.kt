@@ -97,4 +97,34 @@ class ShotPlannerTest {
         assertEquals(5f, point.x, 1e-4f)
         assertEquals(5f, point.y, 1e-4f)
     }
+
+    @Test
+    fun decideDeliveryMapsAggressionOntoPhysicalButtons() {
+        val planner = planner()
+        val aggressive = planner.decideDelivery(state(), StrategyConfig.Strategy(aggression = 0.8))
+        assertEquals(3, aggressive.shot) // BTN_B -> Yorker
+        val calm = planner.decideDelivery(state(), StrategyConfig.Strategy(aggression = 0.1))
+        assertEquals(5, calm.shot) // BTN_Y -> Short
+    }
+
+    @Test
+    fun decideDeliveryUsesTheCalibratedStickAndButton() {
+        val calibrated = CalibrationData(
+            screenWidth = 100,
+            screenHeight = 200,
+            aimRegion = CalRect(0, 0, 100, 200),
+            scoreRegion = CalRect(0, 0, 10, 10),
+            wicketRegion = CalRect(90, 190, 100, 200),
+            buttonB = CalRect(30, 30, 40, 40),
+            aimStick = CalRect(90, 90, 91, 91)
+        )
+        val plannerCalibrated = ShotPlanner(ReflexBrain(null, 42L), calibrated, Random(7L), epsilon = 0.0)
+        val decision = plannerCalibrated.decideDelivery(state(), StrategyConfig.Strategy(aggression = 0.9))
+
+        assertEquals(3, decision.shot)
+        assertEquals(35f, decision.shotX, 1e-4f)
+        assertEquals(35f, decision.shotY, 1e-4f)
+        assertEquals(90f, decision.aimX, 1e-4f)
+        assertEquals(90f, decision.aimY, 1e-4f)
+    }
 }

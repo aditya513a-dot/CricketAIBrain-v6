@@ -2,12 +2,17 @@ package com.cricketai.brain.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
+import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
 import com.cricketai.brain.agent.AccessibilityGestureSink
 import com.cricketai.brain.agent.AgentLoop
 import com.cricketai.brain.agent.GesturePlan
@@ -158,8 +163,54 @@ class HumanTouchAccessibilityService : AccessibilityService() {
             if (!accepted) {
                 LogBuffer.w(TAG, "dispatchGesture rejected")
                 onFinished?.invoke(false)
+                return@post
+            }
+
+            val target = plan.strokes.lastOrNull()?.points?.lastOrNull()
+            if (target != null) {
+                val px = target.x.toInt()
+                val py = target.y.toInt()
+                val label = plan.label ?: "UNKNOWN"
+                LogBuffer.i(TAG, "TOUCH_OK ($px,$py) -> $label")
+                flashDebugDot(target.x, target.y, label)
             }
         }
+    }
+
+    /**
+     * Flashes a small non-touchable debug dot at [x]/[y] for [durationMs] so a
+     * live run shows that the AI really tapped the calibrated button. The dot is
+     * a visual-only overlay window (R2) and never intercepts the game's touch.
+     */
+    private fun flashDebugDot(x: Float, y: Float, label: String, durationMs: Long = 300L) {
+        val context = this
+        val density = context.resources.displayMetrics.density
+        val sizePx = (48 * density).toInt().coerceAtLeast(24)
+        val dot = FrameLayout(context).apply { setBackgroundColor(0xFF00E676.toInt()) }
+        val control = com.cricketai.brain.overlay.OverlayManager.attachControl(
+            context,
+            com.cricketai.brain.overlay.WindowRole.DEBUG_DOT,
+            sizePx,
+            sizePx,
+            dot,
+            focusable = false,
+            touchable = false
+        )
+        if (control == null) {
+            LogBuffer.w(TAG, "TOUCH dot not attached: overlay permission missing")
+            return
+        }
+        control.updatePosition(
+            ((x - sizePx / 2f).toInt()).coerceAtLeast(0),
+            ((y - sizePx / 2f).toInt()).coerceAtLeast(0)
+        )
+        val animator = ObjectAnimator.ofFloat(dot, "alpha", 0.7f, 0f).setDuration(durationMs)
+        animator.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                com.cricketai.brain.overlay.OverlayManager.detachControl(com.cricketai.brain.overlay.WindowRole.DEBUG_DOT)
+            }
+        })
+        animator.start()
     }
 
     /** Convenience tap used by the REC pad and later by AgentLoop. */

@@ -15,7 +15,9 @@ data class AgentTickInput(
     val playing: Boolean,
     val paused: Boolean,
     val frame: GameFrame?,
-    val calibration: CalibrationData
+    val calibration: CalibrationData,
+    /** True when the current intent is a delivery (bowling) instead of a batting shot. */
+    val delivery: Boolean = false
 )
 
 /**
@@ -221,13 +223,17 @@ class AgentEngine(
                 val frame = input.frame
                 if (frame != null) {
                     val state = extractor.extract(frame, input.calibration, gameState.snapshot())
-                    val decided = planner.decide(state, strategy.current(), input.calibration)
+                    val shotDecision = if (input.delivery) {
+                        planner.decideDelivery(state, strategy.current(), input.calibration)
+                    } else {
+                        planner.decide(state, strategy.current(), input.calibration)
+                    }
                     val timing = MeterTiming.errorMs(state[FeatureExtractor.F_METER_POSITION])
-                    pending = PendingShot(state, decided.shot, timing)
+                    pending = PendingShot(state, shotDecision.shot, timing)
                     lastShotAtMs = input.nowMs
                     cycle.onDecisionMade(input.nowMs)
-                    decision = decided
-                    gesture = buildGesture(decided)
+                    decision = shotDecision
+                    gesture = buildGesture(shotDecision)
                 }
             }
 
@@ -406,7 +412,16 @@ class AgentEngine(
             startTimeMs = AIM_TAP_MS + AIM_GAP_MS,
             durationMs = decision.tapDurationMs
         )
-        return GesturePlan(listOf(aim, shot))
+        return GesturePlan(listOf(aim, shot), label = buttonLabel(decision.shot))
+    }
+
+    /** Physical button a shot is delivered through, used by the debug dot label. */
+    private fun buttonLabel(shot: Int): String = when (shot) {
+        2 -> "BTN_A"
+        3 -> "BTN_B"
+        4 -> "BTN_X"
+        5 -> "BTN_Y"
+        else -> "STICK"
     }
 
     companion object {

@@ -115,6 +115,19 @@ class AgentLoop(
     @Volatile
     private var calibrationDirty = true
 
+    /**
+     * True while the game shows a delivery/length prompt instead of a batting
+     * shot; the planner then maps the coach aggression onto a physical shot
+     * button (B = Yorker, A = Full, X = Good, Y = Short) and aims through the
+     * calibrated AIM stick.
+     */
+    @Volatile
+    private var deliveryMode = false
+
+    fun setDeliveryMode(active: Boolean) {
+        deliveryMode = active
+    }
+
     fun attach() {
         if (attached) return
         attached = true
@@ -200,7 +213,8 @@ class AgentLoop(
                     playing = tickState.playing,
                     paused = tickState.paused,
                     frame = frame,
-                    calibration = currentCalibration
+                    calibration = currentCalibration,
+                    delivery = deliveryMode
                 )
             )
 

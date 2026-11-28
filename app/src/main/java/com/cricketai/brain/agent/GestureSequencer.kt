@@ -13,7 +13,7 @@ data class GestureStroke(
 )
 
 /** A full gesture, possibly several strokes dispatched together. */
-data class GesturePlan(val strokes: List<GestureStroke>)
+data class GesturePlan(val strokes: List<GestureStroke>, val label: String? = null)
 
 /**
  * Hard Rule R5: every dispatched sequence carries a monotonic token. A mode

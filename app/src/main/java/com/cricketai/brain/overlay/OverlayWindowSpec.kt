@@ -26,7 +26,8 @@ enum class WindowRole {
     BUTTON_Y,
     REWARD_PAD,
     COACH_KEY_DIALOG,
-    STATUS_CHIP
+    STATUS_CHIP,
+    DEBUG_DOT
 }
 
 data class OverlaySpec(
@@ -80,7 +81,7 @@ object OverlayWindowSpec {
             WindowRole.BUBBLE, WindowRole.RADIAL_MENU, WindowRole.AIM_PAD,
             WindowRole.BUTTON_A, WindowRole.BUTTON_B, WindowRole.BUTTON_X,
             WindowRole.BUTTON_Y, WindowRole.REWARD_PAD, WindowRole.COACH_KEY_DIALOG,
-            WindowRole.STATUS_CHIP -> {
+            WindowRole.STATUS_CHIP, WindowRole.DEBUG_DOT -> {
                 return width > 0 && height > 0
             }
         }

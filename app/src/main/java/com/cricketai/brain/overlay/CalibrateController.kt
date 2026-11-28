@@ -27,6 +27,11 @@ class CalibrateSession(
         AIM_REGION,
         SCORE_REGION,
         WICKET_REGION,
+        BTN_A,
+        BTN_B,
+        BTN_X,
+        BTN_Y,
+        AIM_STICK,
         COMPLETED
     }
 
@@ -36,6 +41,10 @@ class CalibrateSession(
 private var aimRect: CalRect = CalibrationData.DEFAULT.aimRegion
      private var scoreRect: CalRect = CalibrationData.DEFAULT.scoreRegion
      private var wicketRect: CalRect = CalibrationData.DEFAULT.wicketRegion
+
+    // Rect captured per gamepad-button step (BTN_A/B/X/Y/AIM_STICK) so a finished
+    // calibration can return the real button positions instead of just the last one.
+    private val capturedButtons = mutableMapOf<Step, CalRect>()
 
     // Temporary tap tracker for two-point box definition (top-left and bottom-right taps)
     private var firstTapX: Int = -1
@@ -75,6 +84,11 @@ private var aimRect: CalRect = CalibrationData.DEFAULT.aimRegion
             Step.AIM_REGION -> aimRect = rect
             Step.SCORE_REGION -> scoreRect = rect
             Step.WICKET_REGION -> wicketRect = rect
+            Step.BTN_A -> capturedButtons[Step.BTN_A] = rect
+            Step.BTN_B -> capturedButtons[Step.BTN_B] = rect
+            Step.BTN_X -> capturedButtons[Step.BTN_X] = rect
+            Step.BTN_Y -> capturedButtons[Step.BTN_Y] = rect
+            Step.AIM_STICK -> capturedButtons[Step.AIM_STICK] = rect
             Step.COMPLETED -> {}
         }
     }
@@ -83,18 +97,29 @@ private var aimRect: CalRect = CalibrationData.DEFAULT.aimRegion
         currentStep = when (currentStep) {
             Step.AIM_REGION -> Step.SCORE_REGION
             Step.SCORE_REGION -> Step.WICKET_REGION
-            Step.WICKET_REGION -> Step.COMPLETED
+            Step.WICKET_REGION -> Step.BTN_A
+            Step.BTN_A -> Step.BTN_B
+            Step.BTN_B -> Step.BTN_X
+            Step.BTN_X -> Step.BTN_Y
+            Step.BTN_Y -> Step.AIM_STICK
+            Step.AIM_STICK -> Step.COMPLETED
             Step.COMPLETED -> Step.COMPLETED
         }
     }
 
     fun getResultData(): CalibrationData {
+        val aim = aimRect
         return CalibrationData(
             screenWidth = screenWidth,
             screenHeight = screenHeight,
             aimRegion = aimRect,
             scoreRegion = scoreRect,
-            wicketRegion = wicketRect
+            wicketRegion = wicketRect,
+            buttonA = capturedButtons[Step.BTN_A] ?: CalibrationData.Default.defaultButtonRect(aim, 0),
+            buttonB = capturedButtons[Step.BTN_B] ?: CalibrationData.Default.defaultButtonRect(aim, 1),
+            buttonX = capturedButtons[Step.BTN_X] ?: CalibrationData.Default.defaultButtonRect(aim, 2),
+            buttonY = capturedButtons[Step.BTN_Y] ?: CalibrationData.Default.defaultButtonRect(aim, 3),
+            aimStick = capturedButtons[Step.AIM_STICK] ?: CalibrationData.Default.defaultAimStick(aim)
         )
     }
 
@@ -105,6 +130,7 @@ private var aimRect: CalRect = CalibrationData.DEFAULT.aimRegion
         aimRect = CalibrationData.DEFAULT.aimRegion
         scoreRect = CalibrationData.DEFAULT.scoreRegion
         wicketRect = CalibrationData.DEFAULT.wicketRegion
+        capturedButtons.clear()
     }
 }
 
@@ -235,6 +261,11 @@ object CalibrateController {
             CalibrateSession.Step.AIM_REGION -> "Tap Top-Left & Bottom-Right for: AIM Region"
             CalibrateSession.Step.SCORE_REGION -> "Tap Top-Left & Bottom-Right for: SCORE_REGION"
             CalibrateSession.Step.WICKET_REGION -> "Tap Top-Left & Bottom-Right for: Wicket Region"
+            CalibrateSession.Step.BTN_A -> "Tap BTN_A: Top-Left & Bottom-Right of the defence button"
+            CalibrateSession.Step.BTN_B -> "Tap BTN_B: Top-Left & Bottom-Right of the straight button"
+            CalibrateSession.Step.BTN_X -> "Tap BTN_X: Top-Left & Bottom-Right of the off button"
+            CalibrateSession.Step.BTN_Y -> "Tap BTN_Y: Top-Left & Bottom-Right of the leg button"
+            CalibrateSession.Step.AIM_STICK -> "Tap AIM_STICK: Top-Left & Bottom-Right of the line"
             CalibrateSession.Step.COMPLETED -> "Calibration Completed!"
         }
         textView.text = label

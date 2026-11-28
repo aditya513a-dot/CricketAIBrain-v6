@@ -87,10 +87,21 @@ class ShotPlanner(
         }
 
         val shot = ReflexBrain.ACTIONS[index]
-        val aim = calibration.aimRegion
+        val aim = calibration.aimStick ?: CalibrationData.Default.defaultAimStick(calibration.aimRegion)
         val aimX = (aim.left + aim.right) / 2f
         val aimY = (aim.top + aim.bottom) / 2f
-        val shotPoint = ShotLayout.point(shot, aim)
+        val buttonAim: CalRect? = if (shot in 2..5) {
+            calibration.buttonRectFor(shot)
+                ?: CalibrationData.Default.defaultButtonRect(calibration.aimRegion, CalibrationData.Default.defaultButtonColumn(shot))
+        } else {
+            null
+        }
+        // Shots 6..9 (lofted / flicked) have no physical button: they are aimed
+        // through the calibrated AIM stick instead.
+        val shotPoint = GesturePoint(
+            if (buttonAim == null) aimX else (buttonAim.left + buttonAim.right) / 2f,
+            if (buttonAim == null) aimY else (buttonAim.top + buttonAim.bottom) / 2f
+        )
         val duration = (BASE_TAP_MS + strategy.timingOffsetMs).coerceIn(MIN_TAP_MS, MAX_TAP_MS)
 
         return ShotDecision(
@@ -101,6 +112,40 @@ class ShotPlanner(
             shotX = shotPoint.x,
             shotY = shotPoint.y,
             tapDurationMs = duration,
+            rawProbs = rawProbs
+        )
+    }
+
+    /**
+     * Bowling / delivery intent: maps the coach aggression onto a physical shot
+     * button (B = Yorker, A = Full, X = Good, Y = Short) and aims the line through
+     * the calibrated AIM stick.
+     */
+    fun decideDelivery(
+        state: FloatArray,
+        strategy: StrategyConfig.Strategy,
+        calibration: CalibrationData = this.calibration
+    ): ShotDecision {
+        val rawProbs = brain.policy(state)
+        val aggression = strategy.aggression
+        val buttonShot = when {
+            aggression >= 0.7 -> 3 // B -> Yorker
+            aggression >= 0.4 -> 2 // A -> Full
+            aggression >= 0.2 -> 4 // X -> Good
+            else -> 5                // Y -> Short
+        }
+        val aim = calibration.aimStick ?: CalibrationData.Default.defaultAimStick(calibration.aimRegion)
+        val buttonAim = calibration.buttonRectFor(buttonShot)
+            ?: CalibrationData.Default.defaultButtonRect(calibration.aimRegion, CalibrationData.Default.defaultButtonColumn(buttonShot))
+
+        return ShotDecision(
+            actionIndex = 0,
+            shot = buttonShot,
+            aimX = (aim.left + aim.right) / 2f,
+            aimY = (aim.top + aim.bottom) / 2f,
+            shotX = (buttonAim.left + buttonAim.right) / 2f,
+            shotY = (buttonAim.top + buttonAim.bottom) / 2f,
+            tapDurationMs = (BASE_TAP_MS + strategy.timingOffsetMs).coerceIn(MIN_TAP_MS, MAX_TAP_MS),
             rawProbs = rawProbs
         )
     }
