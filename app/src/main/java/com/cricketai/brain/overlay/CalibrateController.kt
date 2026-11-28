@@ -135,8 +135,11 @@ object CalibrateController {
 
         val appContext = context.applicationContext ?: context
         val metrics = appContext.resources.displayMetrics
-        val screenWidth = metrics.widthPixels.coerceAtLeast(1080)
-        val screenHeight = metrics.heightPixels.coerceAtLeast(2400)
+        // Must match the real screen exactly: VisionEngine mirrors at this size and
+        // calibration rects are stored in these pixels, so padding the size (the old
+        // coerceAtLeast(1080/2400)) shifted every region on smaller screens.
+        val screenWidth = metrics.widthPixels.takeIf { it > 0 } ?: 1080
+        val screenHeight = metrics.heightPixels.takeIf { it > 0 } ?: 2400
 
         val calSession = CalibrateSession(screenWidth, screenHeight)
         session = calSession

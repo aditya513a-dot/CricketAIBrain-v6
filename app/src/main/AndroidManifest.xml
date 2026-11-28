@@ -35,6 +35,19 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!--
+            Consent gate for MediaProjection (Android 14+ requires a visible
+            Activity). Deliberately NOT noHistory: the activity must survive while
+            the system consent dialog sits on top of it, otherwise the result is
+            delivered to a finished activity and the token is lost.
+        -->
+        <activity
+            android:name=".vision.ProjectionRequestActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.CricketAI.Transparent" />
+
         <!-- Step 1 placeholder; real one-shot transparent flow arrives in Step 9. -->
         <activity
             android:name=".MainActivity"

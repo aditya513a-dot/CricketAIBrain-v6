@@ -1,6 +1,7 @@
 package com.cricketai.brain.overlay
 
 import android.content.Context
+import android.content.Intent
 import com.cricketai.brain.accessibility.HumanTouchAccessibilityService
 import com.cricketai.brain.agent.FrameBus
 import com.cricketai.brain.agent.GameState
@@ -16,16 +17,21 @@ import com.cricketai.brain.core.AppState
 import com.cricketai.brain.core.LogBuffer
 import com.cricketai.brain.core.Prefs
 import com.cricketai.brain.vision.CalibrationData
+import com.cricketai.brain.vision.ProjectionRequestActivity
+import com.cricketai.brain.vision.VisionEngine
+import com.cricketai.brain.vision.VisionState
 import java.util.concurrent.Executors
 
 /**
  * Android wiring between the radial menu and the mode machines (Step 8e).
  *
- * PLAY: menu -> AppState.PLAYING -> AgentLoop (already listening on AppState)
- * -> AgentEngine -> first tick requests a ModelStore safety snapshot before any
- * RL update. PAUSE/RESUME go through the accessibility kill switch so the menu
- * and Volume Down always agree (R6). STOP returns to IDLE, which cancels every
- * in-flight gesture (R5) and persists the learned model.
+ * PLAY: menu -> AppState.PLAYING -> projection consent (only when vision is not
+ * already running) -> VisionEngine foreground service -> AgentLoop (already
+ * listening on AppState) -> AgentEngine -> first tick requests a ModelStore safety
+ * snapshot before any RL update. PAUSE/RESUME go through the accessibility kill
+ * switch so the menu and Volume Down always agree (R6). STOP returns to IDLE,
+ * which cancels every in-flight gesture (R5), persists the learned model and
+ * releases MediaProjection with its notification.
  *
  * REC: menu -> TrainingLog session + RecPadController windows -> IDLE on stop,
  * then imitation training on the IO executor (never on the main thread).
@@ -76,8 +82,23 @@ object ModeController {
         }
         // The AgentLoop listener cancels gestures and persists on IDLE.
         appState.transitionTo(AppState.State.IDLE)
+        stopVision(requireContext(context))
         detachVisualAndChip()
         LogBuffer.i(TAG, "PLAY stopped from menu")
+    }
+
+    /**
+     * Releases MediaProjection and its foreground notification. A no-op when no
+     * capture session exists, so every stop path can call it unconditionally.
+     */
+    private fun stopVision(context: Context) {
+        VisionState.markStopped()
+        try {
+            context.stopService(Intent(context, VisionEngine::class.java))
+        } catch (t: Throwable) {
+            // A missing service must never break the STOP path.
+            LogBuffer.e(TAG, "could not stop VisionEngine", t)
+        }
     }
 
     private fun startPlay(context: Context) {
@@ -96,7 +117,39 @@ object ModeController {
             return
         }
         attachVisualAndChip(context)
-        LogBuffer.i(TAG, "PLAY started from menu; safety snapshot requested by AgentEngine")
+        requestVision(requireContext(context))
+        LogBuffer.i(TAG, "PLAY started from menu; vision requested, snapshot by AgentEngine")
+    }
+
+    /**
+     * PLAY is useless without frames, so the MediaProjection consent gate is part
+     * of starting a session. [VisionState] makes this idempotent: an open dialog
+     * or a running capture is never duplicated, because the consent token is
+     * single-use on Android 14+.
+     */
+    private fun requestVision(context: Context) {
+        if (VisionState.isRunning()) {
+            LogBuffer.d(TAG, "vision already running; no consent needed")
+            return
+        }
+        if (!VisionState.markRequesting()) {
+            LogBuffer.d(TAG, "projection consent already pending")
+            return
+        }
+        try {
+            // The overlay tap just happened, so the SYSTEM_ALERT_WINDOW exemption
+            // lets us start the transparent consent Activity from this context.
+            context.startActivity(
+                Intent(context, ProjectionRequestActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            LogBuffer.i(TAG, "projection consent requested")
+        } catch (t: Throwable) {
+            // Never leave PLAY running with a badge but no vision.
+            VisionState.markStopped()
+            LogBuffer.e(TAG, "could not launch projection consent", t)
+            appState.reset()
+        }
     }
 
     private fun pausePlay() {
@@ -232,6 +285,8 @@ object ModeController {
         trainingLog?.endSession()
         trainingLog = null
 
+        // Covers the IDLE-but-capturing edge case: stopService is a no-op otherwise.
+        stopVision(requireContext(context))
         detachVisualAndChip()
         FrameBus.clear()
         appState.reset()
