@@ -91,7 +91,7 @@ class ShotPlanner(
         val aimX = (aim.left + aim.right) / 2f
         val aimY = (aim.top + aim.bottom) / 2f
         val buttonAim: CalRect? = if (shot in 2..5) {
-            calibration.buttonRectFor(shot)
+            CalibrationData.Default.buttonRectFor(shot)
                 ?: CalibrationData.Default.defaultButtonRect(calibration.aimRegion, CalibrationData.Default.defaultButtonColumn(shot))
         } else {
             null
@@ -135,7 +135,7 @@ class ShotPlanner(
             else -> 5                // Y -> Short
         }
         val aim = calibration.aimStick ?: CalibrationData.Default.defaultAimStick(calibration.aimRegion)
-        val buttonAim = calibration.buttonRectFor(buttonShot)
+        val buttonAim = CalibrationData.Default.buttonRectFor(buttonShot)
             ?: CalibrationData.Default.defaultButtonRect(calibration.aimRegion, CalibrationData.Default.defaultButtonColumn(buttonShot))
 
         return ShotDecision(
