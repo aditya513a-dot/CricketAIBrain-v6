@@ -53,6 +53,19 @@ data class CalibrationData(
     /** Calibrated AIM-stick line centre; null when CAL skipped it. */
     val aimStick: CalRect? = null
 ) {
+    /**
+     * Calibrated tap point for a batting shot button (2 -> BTN_A, 3 -> BTN_B,
+     * 4 -> BTN_X, 5 -> BTN_Y). Lofted shots (6..9) have no physical button and
+     * return null; the caller aims through the AIM stick instead.
+     */
+    fun buttonRectFor(shot: Int): CalRect? = when (shot) {
+        2 -> buttonA
+        3 -> buttonB
+        4 -> buttonX
+        5 -> buttonY
+        else -> null
+    }
+
     /** Persists every region so AgentLoop can rebuild the same geometry. */
     fun saveToPrefs(prefs: Prefs) {
         prefs.putInt(KEY_SCREEN_WIDTH, screenWidth)
